@@ -57,7 +57,7 @@ const notes = ['Платёж внесён вовремя', 'Без перепл�
         <button class="btn primary" @click="emit('start')">{{ hasData ? 'Продолжить' : 'Начать' }}</button>
         <button class="btn ghost-light" @click="emit('example')">Посмотреть на примере</button>
       </div>
-      <p class="privacy">Всё, что вы введёте, остаётся в этом браузере и никуда не отправляется.</p>
+      <p class="privacy">Всё, что вы введёте, остаётся в этом браузере<br>и никуда не отправляется.</p>
     </div>
   </div>
 </template>
