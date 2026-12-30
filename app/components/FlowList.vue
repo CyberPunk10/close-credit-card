@@ -3,7 +3,14 @@
 // На телефоне строка показывается готовой записью; поля — по «Изменить» в меню строки
 import type { Flow } from '~/utils/types'
 
-defineProps<{ title: string, addLabel: string, placeholder: string, empty: string }>()
+const props = defineProps<{
+  title: string
+  addLabel: string
+  placeholder: string
+  empty: string
+  /** Число можно не указывать (траты): тогда сумма делится между доходами пропорционально их суммам */
+  dayOptional?: boolean
+}>()
 const items = defineModel<Flow[]>('items', { required: true })
 
 const total = computed(() => sumAmounts(items.value))
@@ -21,7 +28,7 @@ function focusName(id: string) {
   nextTick(() => list.value?.querySelector<HTMLInputElement>(`[data-id="${id}"] .name`)?.focus())
 }
 function add() {
-  const it = { id: uid(), name: '', amount: 0, day: 1 }
+  const it: Flow = { id: uid(), name: '', amount: 0, day: props.dayOptional ? null : 1 }
   items.value.push(it)
   editingId.value = it.id
   focusName(it.id)
@@ -30,6 +37,10 @@ function edit(id: string) {
   menuFor.value = null
   editingId.value = id
   focusName(id)
+}
+/** Пустое число — «не указано» (если можно), иначе 1; вне 1–31 — к ближайшему краю */
+function setDay(it: Flow, v: string) {
+  it.day = v.trim() === '' ? (props.dayOptional ? null : 1) : Math.min(31, Math.max(1, Math.round(Number(v)) || 1))
 }
 function remove(id: string) {
   menuFor.value = null
@@ -65,7 +76,7 @@ function remove(id: string) {
         <template v-if="!showFields(it.id)">
           <div class="info">
             <span class="info-name">{{ it.name || 'Без названия' }}</span>
-            <span class="muted small">{{ it.day }}-го числа</span>
+            <span class="muted small">{{ it.day ? `${it.day}-го числа` : 'без числа — со всех доходов по их доле' }}</span>
           </div>
           <strong class="info-amount">{{ rub(it.amount) }}</strong>
           <div class="more-wrap">
@@ -94,7 +105,12 @@ function remove(id: string) {
           </label>
           <label class="cell">
             <span class="cap small muted">Число</span>
-            <input v-model.number="it.day" class="input day" type="number" min="1" max="31" aria-label="Число месяца" title="Число месяца">
+            <input
+              :value="it.day ?? ''" class="input day" type="number" min="1" max="31" aria-label="Число месяца"
+              :placeholder="dayOptional ? '—' : ''"
+              :title="dayOptional ? 'Число месяца. Не указано — трата делится между доходами пропорционально их суммам' : 'Число месяца'"
+              @change="setDay(it, ($event.target as HTMLInputElement).value)"
+            >
           </label>
           <button v-if="compact" class="btn done" @click="editingId = null">Готово</button>
           <button v-else class="remove" type="button" :aria-label="`Удалить ${it.name || 'строку'}`" title="Удалить" @click="remove(it.id)">✕</button>
@@ -102,6 +118,9 @@ function remove(id: string) {
       </div>
     </div>
 
+    <p v-if="dayOptional && items.length" class="muted small hint">
+      Трату закрывает доход, который приходит в её число или раньше. Без числа — делится между доходами пропорционально их суммам.
+    </p>
     <button class="btn ghost" @click="add">{{ addLabel }}</button>
   </div>
 </template>
@@ -112,7 +131,7 @@ function remove(id: string) {
 .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
 .head h2 { font-size: 20px; }
 .head strong { font-family: var(--display); font-weight: 500; font-size: 20px; white-space: nowrap; }
-.empty { margin: 0; }
+.empty, .hint { margin: 0; }
 
 .rows { display: grid; gap: 8px; }
 /* Заголовки колонок и строки — одна и та же сетка, поэтому всё стоит ровно */

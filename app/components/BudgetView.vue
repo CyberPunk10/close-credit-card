@@ -85,7 +85,7 @@ const shortHint = computed(() => {
 
     <div class="lists">
       <FlowList v-model:items="state.incomes" title="Доходы" add-label="Добавить доход" placeholder="Например, зарплата" empty="Добавьте всё, что приходит каждый месяц: зарплату, аванс, подработку." />
-      <FlowList v-model:items="state.expenses" title="Регулярные траты" add-label="Добавить трату" placeholder="Например, аренда" empty="Добавьте обязательные траты: жильё, продукты, транспорт, связь, подписки." />
+      <FlowList v-model:items="state.expenses" day-optional title="Регулярные траты" add-label="Добавить трату" placeholder="Например, аренда" empty="Добавьте обязательные траты: жильё, продукты, транспорт, связь, подписки." />
     </div>
   </section>
 </template>

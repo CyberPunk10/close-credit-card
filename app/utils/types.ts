@@ -20,7 +20,8 @@ export interface Flow {
   id: string
   name: string
   amount: number
-  day: number
+  /** Число месяца; у траты может быть не указано — тогда она делится между доходами пропорционально их суммам */
+  day: number | null
 }
 
 export type Strategy = 'avalanche' | 'snowball' | 'order'

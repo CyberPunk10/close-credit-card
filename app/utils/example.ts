@@ -5,7 +5,7 @@ import { emptyCard, emptyState } from './state'
 /** Придуманные карты и доходы для режима «Пример». step — на каком шаге открыть */
 export function exampleState(step: Step = 'plan'): AppState {
   const base = emptyState()
-  const flow = (name: string, amount: number, day: number): Flow => ({ id: uid(), name, amount, day })
+  const flow = (name: string, amount: number, day: number | null): Flow => ({ id: uid(), name, amount, day })
   return {
     ...base,
     cards: [
