@@ -77,7 +77,8 @@ export interface CheatStep {
 }
 
 export interface AppState {
-  version: 1
+  /** Версия формата данных — см. SCHEMA_VERSION в useAppState */
+  version: number
   cards: Card[]
   incomes: Flow[]
   expenses: Flow[]

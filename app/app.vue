@@ -123,8 +123,10 @@ async function importJson(e: Event) {
     data.settings.onboarded = true
     replace(data)
   }
-  catch {
-    alert('Файл не похож на выгрузку этого планировщика. Выберите JSON, сохранённый кнопкой «Сохранить в файл».')
+  catch (err) {
+    alert(err instanceof NewerVersionError
+      ? 'Этот файл сохранён более новой версией планировщика, и эта версия не умеет его прочитать. Обновите страницу и попробуйте ещё раз.'
+      : 'Файл не похож на выгрузку этого планировщика. Выберите JSON, сохранённый кнопкой «Сохранить в файл».')
   }
   finally {
     (e.target as HTMLInputElement).value = ''
@@ -184,11 +186,6 @@ function reset() {
       </div>
     </header>
 
-    <div v-if="demo && s.onboarded" class="demo-bar">
-      <div class="wrap">
-        <span>Это пример с придуманными картами и доходами. Можно всё трогать — ничего не сохранится, ваши данные не затронуты.</span>
-      </div>
-    </div>
 
     <!-- Телефон: разделы — в нижней панели, как в мобильных приложениях -->
     <nav v-show="s.onboarded" class="tabbar" aria-label="Разделы">
@@ -225,6 +222,8 @@ function reset() {
     <Transition name="content">
     <div v-show="s.onboarded" ref="contentEl" class="content">
     <main class="wrap main">
+      <!-- Плашка примера — внутри светлой части: появляется и уходит вместе с контентом -->
+      <p v-if="demo" class="demo-note">Это пример с придуманными картами и доходами. Можно всё трогать — ничего не сохранится, ваши данные не затронуты.</p>
       <div class="step-body">
       <div class="step-head">
         <h2>{{ current.title }}</h2>
@@ -289,9 +288,16 @@ function reset() {
 /* Открытое интро — на весь экран: шапка тянется до низа, панель интро забирает остаток */
 .shell.intro-open .top { min-height: 100dvh; }
 .top > .drawer { flex: 1 1 auto; min-height: 0; }
-/* Интро выше экрана (телефон) — прокручивается внутри тёмной панели */
-.drawer.open .drawer-inner { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--head-border) transparent; }
-.demo-bar { flex: none; }
+/* Интро выше экрана (телефон) — прокручивается внутри тёмной панели.
+   Прокрутку включаем только когда панель выехала: иначе на время анимации появляется
+   полоса прокрутки, ширина скачет и фон со столбиками перестраивается */
+.drawer.open .drawer-inner {
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--head-border) transparent;
+  animation: drawer-scroll 0s linear 0.7s forwards;
+}
+@keyframes drawer-scroll { to { overflow-y: auto; } }
 .content {
   flex: 1 1 0;
   min-height: 0;
@@ -300,8 +306,7 @@ function reset() {
   scrollbar-gutter: stable both-edges;
 }
 .top > .wrap, .drawer-inner > .wrap { width: 100%; }
-.demo-bar { background: var(--warn-bg); color: var(--warn-ink); padding: 10px 0; font-size: 14px; }
-.demo-bar .wrap { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+.demo-note { background: var(--warn-bg); color: var(--warn-ink); padding: 10px 16px; border-radius: 12px; font-size: 14px; margin: 0 0 24px; }
 .bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
 .headline {
   font-size: clamp(17px, 2.2vw, 22px);
@@ -352,6 +357,10 @@ function reset() {
 /* Тёмная панель интро — до низа экрана, без светлой полосы снизу */
 .drawer-inner { display: flex; flex-direction: column; }
 .drawer-inner > .wrap { flex: 1 0 auto; display: flex; flex-direction: column; }
+/* Вкладки прижаты к низу: пока блок разворачивается, нижний край активной вкладки
+   всегда касается контента и сливается с ним */
+.fold { align-content: end; }
+.fold-inner { display: flex; flex-direction: column; justify-content: flex-end; }
 .fold-inner > .wrap { transition: opacity 0.3s ease; }
 .fold:not(.open) .fold-inner > .wrap { opacity: 0; }
 

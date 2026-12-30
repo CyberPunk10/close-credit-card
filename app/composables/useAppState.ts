@@ -2,6 +2,22 @@ import type { AppState, Card, Flow, JournalEntry, Settings } from '~/utils/types
 import { nextColor } from '~/utils/palette'
 
 const KEY = 'close-credit-card:v1'
+
+/**
+ * Версия формата данных — и в браузере, и в файле «Сохранить в файл».
+ *
+ * Меняете формат так, что старые данные без правки сломаются или потеряются
+ * (переименовали или убрали поле, поменяли смысл значения) — поднимите версию
+ * на 1 и добавьте в `migrations` шаг с ключом прежней версии: он получает данные
+ * старого вида и приводит их к новому. Новое поле с разумным значением
+ * по умолчанию версии не требует — его дополнит `fillDefaults`.
+ */
+export const SCHEMA_VERSION = 2
+
+/** Файл сохранён более новой версией планировщика — понижать формат не умеем */
+export class NewerVersionError extends Error {
+  constructor(public version: number) { super(`Формат данных версии ${version} новее, чем ${SCHEMA_VERSION}`) }
+}
 /** Пример живёт только в этой вкладке: переживает обновление страницы, но не закрытие вкладки */
 const DEMO_KEY = 'close-credit-card:demo'
 
@@ -26,7 +42,7 @@ export function exampleState(): AppState {
   const s = 'sovcom'
   const flow = (name: string, amount: number, day: number): Flow => ({ id: uid(), name, amount, day })
   return {
-    version: 1,
+    version: SCHEMA_VERSION,
     cards: [
       {
         ...emptyCard(), id: t, name: 'Тинькофф', color: '#F2C230',
@@ -102,7 +118,7 @@ function defaultSettings(): Settings {
 
 /** С чего начинает новый человек: пусто */
 export function emptyState(): AppState {
-  return normalize({ version: 1, cards: [], incomes: [], expenses: [], settings: defaultSettings(), journal: [], baseline: null, cheatSheet: [], cheatFree: '' } as unknown as AppState)
+  return normalize({ version: SCHEMA_VERSION, cards: [], incomes: [], expenses: [], settings: defaultSettings(), journal: [], baseline: null, cheatSheet: [], cheatFree: '' } as unknown as AppState)
 }
 
 interface OldRoutine {
@@ -143,43 +159,70 @@ function migrateTips(data: AppState) {
   delete d.routine
 }
 
-/** Дополняет данные старых версий новыми полями */
-export function normalize(data: AppState): AppState {
-  data.settings = { ...defaultSettings(), ...data.settings }
-  // Журнала как шага больше нет
-  if ((data.settings.step as string) === 'journal') data.settings.step = 'plan'
-  delete (data.settings as unknown as Record<string, unknown>).refinance
-  delete (data.settings as unknown as Record<string, unknown>).horizon
-  migrateTips(data)
-  for (const c of data.cards ?? []) {
-    // Старые версии: флаг «можно снимать» и переводы без комиссии
-    const old = c as Card & { freeTransferTo?: string[], cashOut?: unknown, minPct?: number, minFixed?: number }
-    // Старые версии: минимальный платёж как % долга и «не меньше» — переводим в рубли по текущему долгу
-    if (old.minPayment === undefined) {
-      const byPct = Math.ceil(Math.max(0, old.debt) * (old.minPct || 0) / 100 / 100) * 100
-      old.minPayment = Math.max(old.minFixed || 0, byPct)
+/**
+ * Шаги миграции: ключ — версия, из которой шаг переводит данные в следующую.
+ * Шаги идут цепочкой: файл версии 1 при версии 4 пройдёт 1→2, 2→3 и 3→4.
+ */
+const migrations: Record<number, (data: AppState) => void> = {
+  /**
+   * 1 → 2. До явных версий у всех данных стояла 1, а старые форматы узнавались
+   * по набору полей. Эти правки собраны здесь: каждая проверяет, нужна ли она.
+   */
+  1(data) {
+    data.settings = { ...defaultSettings(), ...data.settings }
+    // Журнала как шага больше нет
+    if ((data.settings.step as string) === 'journal') data.settings.step = 'plan'
+    delete (data.settings as unknown as Record<string, unknown>).refinance
+    delete (data.settings as unknown as Record<string, unknown>).horizon
+    migrateTips(data)
+    for (const c of data.cards ?? []) {
+      // Старые версии: флаг «можно снимать» и переводы без комиссии
+      const old = c as Card & { freeTransferTo?: string[], cashOut?: unknown, minPct?: number, minFixed?: number }
+      // Старые версии: минимальный платёж как % долга и «не меньше» — переводим в рубли по текущему долгу
+      if (old.minPayment === undefined) {
+        const byPct = Math.ceil(Math.max(0, old.debt) * (old.minPct || 0) / 100 / 100) * 100
+        old.minPayment = Math.max(old.minFixed || 0, byPct)
+      }
+      delete old.minPct
+      delete old.minFixed
+      // Старые версии: «день платежа» и «без процентов до» → дата ближайшего платежа
+      const o2 = old as unknown as Record<string, unknown>
+      if (old.nextDue === undefined) old.nextDue = typeof o2.dueDay === 'number' && o2.dueDay > 0 ? nextDayOfMonth(o2.dueDay) : ''
+      if (old.gracePayment === undefined) old.gracePayment = null
+      delete o2.dueDay
+      delete o2.graceUntil
+      // Поля убранных шаблонов карт
+      const o = old as unknown as Record<string, unknown>
+      delete o.preset
+      delete o.minPctHint
+      delete o.minFloorHint
+      delete old.cashOut
+      delete old.freeTransferTo
     }
-    delete old.minPct
-    delete old.minFixed
-    // Старые версии: «день платежа» и «без процентов до» → дата ближайшего платежа
-    const o2 = old as unknown as Record<string, unknown>
-    if (old.nextDue === undefined) old.nextDue = typeof o2.dueDay === 'number' && o2.dueDay > 0 ? nextDayOfMonth(o2.dueDay) : ''
-    if (old.gracePayment === undefined) old.gracePayment = null
-    delete o2.dueDay
-    delete o2.graceUntil
-    // Поля убранных шаблонов карт
-    const o = old as unknown as Record<string, unknown>
-    delete o.preset
-    delete o.minPctHint
-    delete o.minFloorHint
-    delete old.cashOut
-    delete old.freeTransferTo
-  }
+  },
+}
+
+/** Новые поля, у которых есть значение по умолчанию: дополняем при каждой загрузке */
+function fillDefaults(data: AppState): AppState {
+  data.settings = { ...defaultSettings(), ...data.settings }
+  data.cards ??= []
+  data.incomes ??= []
+  data.expenses ??= []
+  data.journal ??= []
+  data.cheatSheet ??= []
   data.monthNotes ??= {}
   data.autoSkip ??= []
   data.cheatFree ??= ''
-  data.journal ??= []
   return data
+}
+
+/** Приводит данные любой прежней версии к текущей: миграции по порядку, затем значения по умолчанию */
+export function normalize(data: AppState): AppState {
+  const from = Number(data.version) || 1
+  if (from > SCHEMA_VERSION) throw new NewerVersionError(from)
+  for (let v = from; v < SCHEMA_VERSION; v++) migrations[v]?.(data)
+  data.version = SCHEMA_VERSION
+  return fillDefaults(data)
 }
 
 function load(): AppState {
@@ -187,10 +230,18 @@ function load(): AppState {
     try {
       const raw = localStorage.getItem(KEY)
       if (raw) {
-        return normalize(JSON.parse(raw) as AppState)
+        try {
+          return normalize(JSON.parse(raw) as AppState)
+        }
+        catch (e) {
+          // Данные от более новой версии (например, откатили сайт) — не трогаем формат, берём как есть
+          if (e instanceof NewerVersionError) return fillDefaults(JSON.parse(raw) as AppState)
+          // Прочитать не вышло — откладываем копию, прежде чем начать с чистого листа
+          localStorage.setItem(`${KEY}:broken`, raw)
+        }
       }
     }
-    catch { /* битые данные — начинаем с чистого листа */ }
+    catch { /* хранилище недоступно — начинаем с чистого листа */ }
   }
   return emptyState()
 }
