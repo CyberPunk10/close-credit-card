@@ -140,6 +140,7 @@ function reset() {
 
 <template>
   <div class="shell" :class="{ 'intro-open': !s.onboarded }">
+    <NuxtPwaManifest />
     <header class="top">
       <div class="wrap">
         <div class="bar">
@@ -245,21 +246,48 @@ function reset() {
       </template>
 
       <nav class="step-nav">
-        <button v-if="prev" class="btn ghost" @click="go(prev.id)">Назад: {{ prev.title.toLowerCase() }}</button>
+        <!-- Номер в кружке — как на вкладках: сразу видно, на какой шаг ведёт кнопка -->
+        <button v-if="prev" class="btn ghost" @click="go(prev.id)">
+          Назад: <span class="nav-n">{{ idx }}</span> {{ prev.title }}
+        </button>
         <span v-else />
-        <button v-if="next" class="btn" @click="go(next.id)">Дальше: {{ next.title.toLowerCase() }}</button>
+        <button v-if="next" class="btn" @click="go(next.id)">
+          Дальше: <span class="nav-n">{{ idx + 2 }}</span> {{ next.title }}
+        </button>
       </nav>
       </div>
     </main>
 
-    <footer v-if="!demo" class="wrap foot small">
-      <span class="muted">Данные хранятся только в этом браузере.</span>
-      <span>
-        <button class="btn link" @click="exportJson">Сохранить в файл</button>
-        <button class="btn link" @click="fileInput?.click()">Загрузить из файла</button>
-        <button class="btn link danger" @click="reset">Начать заново</button>
-        <input ref="fileInput" type="file" accept="application/json" hidden @change="importJson">
-      </span>
+    <!-- Подвал: где живут данные, зачем сохранять файл и как перенести на другое устройство -->
+    <footer v-if="!demo" class="foot">
+      <div class="wrap foot-in">
+        <section class="foot-sec">
+          <h3>Данные хранятся только в этом браузере</h3>
+          <div class="foot-body">
+            <p>На сервер ничего не отправляется, поэтому другой телефон или браузер ваших данных не увидит, а очистка истории браузера их сотрёт. Время от времени сохраняйте файл — это ваша резервная копия.</p>
+            <button class="btn" @click="exportJson">Сохранить в файл</button>
+          </div>
+        </section>
+        <section class="foot-sec">
+          <h3>Как открыть план на другом устройстве</h3>
+          <div class="foot-body">
+            <ol>
+              <li>Здесь нажмите «Сохранить в файл».</li>
+              <li>Перешлите файл себе — в мессенджер, почту или облако.</li>
+              <li>На другом устройстве откройте этот сайт и нажмите «Загрузить из файла». Данные, которые там уже были, заменятся.</li>
+            </ol>
+            <button class="btn ghost" @click="fileInput?.click()">Загрузить из файла</button>
+            <input ref="fileInput" type="file" accept="application/json" hidden @change="importJson">
+          </div>
+        </section>
+        <section class="foot-sec">
+          <h3>Начать заново</h3>
+          <div class="foot-body">
+            <p>Удалит карты, доходы, траты и отметки о платежах в этом браузере. Сначала сохраните файл — по нему всё можно будет вернуть кнопкой «Загрузить из файла».</p>
+            <button class="btn danger-outline" @click="reset">Начать заново</button>
+          </div>
+        </section>
+      </div>
     </footer>
     </div>
     </Transition>
@@ -410,9 +438,38 @@ function reset() {
 .gate p { margin: 0; }
 
 .step-nav { display: flex; justify-content: space-between; gap: 12px; margin-top: 40px; padding-top: 24px; border-top: 1px solid var(--line); }
-.step-nav .btn { padding: 10px 22px; font-size: 15px; }
+.step-nav .btn { padding: 10px 22px; font-size: 15px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.nav-n {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  display: grid;
+  place-items: center;
+  font: 500 12px var(--display);
+}
 
-.foot { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding-bottom: 32px; padding-top: 8px; }
+.foot { border-top: 1px solid var(--line); margin-top: 8px; }
+.foot-in {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 28px 40px;
+  padding-top: 32px;
+  padding-bottom: 36px;
+}
+.foot-sec { display: flex; flex-direction: column; gap: 8px; }
+.foot h3 { font-size: 16px; line-height: 1.35; }
+.foot-body { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.foot p, .foot ol { margin: 0; color: var(--muted); font-size: 14.5px; line-height: 1.55; }
+.foot ol { padding-left: 1.3em; display: grid; gap: 4px; }
+/* Кнопки секций — на одной линии внизу */
+.foot-body .btn { margin-top: auto; }
+.btn.danger-outline { background: transparent; color: var(--debt); border-color: color-mix(in srgb, var(--debt) 45%, transparent); }
+.btn.danger-outline:hover { background: var(--debt-bg); border-color: var(--debt); }
+@media (max-width: 960px) {
+  .foot-in { grid-template-columns: 1fr; padding-top: 24px; padding-bottom: 28px; }
+}
 
 .tabbar { display: none; }
 .about-short { display: none; }

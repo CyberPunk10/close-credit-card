@@ -1,5 +1,7 @@
 import type { AppState, Card, Flow, JournalEntry, Settings } from '~/utils/types'
 import { nextColor } from '~/utils/palette'
+// Явно, а не через автоимпорт Nuxt: так миграции данных проверяются тестами без Nuxt
+import { addMonths, isoDate, nextDayOfMonth, plural, uid, ym } from '~/utils/format'
 
 const KEY = 'close-credit-card:v1'
 

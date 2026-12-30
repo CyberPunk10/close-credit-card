@@ -20,11 +20,18 @@ const notes = ['Платёж внесён вовремя', 'Без перепл�
   <div class="intro" :class="{ play: active }">
     <div class="backdrop" aria-hidden="true">
       <div class="bars">
-        <span v-for="(h, i) in debt" :key="`d${i}`" class="mcol" :style="{ '--h': `${h}%`, '--i': i }" />
+        <span v-for="(h, i) in debt" :key="`d${i}`" class="mcol" :style="{ '--h': `${h}%`, '--i': i }">
+          <span v-if="i === 0" class="face">😟</span>
+        </span>
+        <!-- Долгов больше нет — уже хорошо, но настоящая радость впереди -->
         <span class="mcol done" :style="{ '--i': debt.length }">
           <svg viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-9" /></svg>
+          <span class="face">🙂</span>
         </span>
-        <span v-for="(h, i) in savings" :key="`s${i}`" class="mcol save" :style="{ '--h': `${h}%`, '--i': debt.length + 1 + i }" />
+        <span v-for="(h, i) in savings" :key="`s${i}`" class="mcol save" :style="{ '--h': `${h}%`, '--i': debt.length + 1 + i }">
+          <!-- Финансовая подушка — самая большая радость -->
+          <span v-if="i === savings.length - 1" class="face">🤩</span>
+        </span>
       </div>
     </div>
 
@@ -105,6 +112,17 @@ const notes = ['Платёж внесён вовремя', 'Без перепл�
   transform-origin: center;
 }
 .mcol.done svg { width: 55%; height: 55%; }
+/* Эмоции над крайними столбиками: грусть от долга слева, радость от накоплений справа */
+.mcol { position: relative; }
+.face {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  translate: -50% -10px;
+  font-size: 30px;
+  line-height: 1;
+}
+.play .face { animation: pop 0.5s cubic-bezier(0.2, 0.7, 0.3, 1.4) both; animation-delay: calc(0.5s + var(--i) * 0.06s); }
 .mcol.save {
   background: linear-gradient(to top, rgb(52 160 128 / 0.03), rgb(52 160 128 / 0.16));
   border-top-color: rgb(80 190 155 / 0.35);
@@ -141,7 +159,7 @@ svg path { fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; s
 .n0 { right: calc(50% + 350px); top: 13%; rotate: -4deg; --in: 0.3s; }
 .n1 { left: calc(50% + 350px); top: 19%; rotate: 3deg; --dur: 8.5s; --sway: -3s; --in: 0.55s; }
 .n2 { right: calc(50% + 380px); top: 31%; rotate: 2deg; --dur: 6.5s; --sway: -1.5s; --in: 0.8s; }
-.n3 { left: calc(50% + 330px); top: 36%; rotate: -3deg; --dur: 9s; --sway: -5s; --in: 1.05s; }
+.n3 { left: calc(50% + 370px); top: 33%; rotate: -3deg; --dur: 9s; --sway: -5s; --in: 1.05s; }
 /* Плашки мягко проявляются по очереди и дальше покачиваются */
 .play .notes li {
   animation:
@@ -155,28 +173,29 @@ svg path { fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; s
 }
 
 /* ——— Содержимое ——— */
-.center { position: relative; z-index: 1; max-width: 980px; margin: 0 auto; text-align: center; }
+.center { position: relative; z-index: 1; max-width: 1060px; margin: 0 auto; text-align: center; }
 .title {
   font-size: clamp(32px, 5.6vw, 66px);
   line-height: 1.04;
   letter-spacing: -0.035em;
   font-weight: 600;
   text-wrap: balance;
-  max-width: 13em;
-  margin: 0 auto 22px;
+  /* Три строки: «Составьте план / погашения / кредиток» */
+  max-width: 10.5em;
+  margin: 0 auto clamp(18px, 2.4vw, 32px);
 }
-.lead { color: var(--head-soft); font-size: clamp(16px, 1.6vw, 19px); max-width: 46ch; margin: 0 auto 40px; text-wrap: pretty; }
+.lead { color: var(--head-soft); font-size: clamp(16px, 1.6vw, 19px); max-width: 46ch; margin: 0 auto clamp(30px, 4vw, 56px); text-wrap: pretty; line-height: 1.55; }
 
 .steps {
   list-style: none;
   padding: 0;
-  margin: 0 0 40px;
+  margin: 0 0 clamp(36px, 4vw, 56px);
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 28px;
+  gap: 28px clamp(28px, 3.4vw, 48px);
   text-align: left;
 }
-.steps li { display: grid; grid-template-columns: 32px 1fr; column-gap: 12px; row-gap: 6px; align-content: start; }
+.steps li { display: grid; grid-template-columns: 32px 1fr; column-gap: 14px; row-gap: 8px; align-content: start; }
 .num {
   grid-row: span 2;
   width: 32px;
@@ -189,7 +208,7 @@ svg path { fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; s
   background: var(--head-bg);
 }
 .steps h2 { font-size: 16px; line-height: 1.3; align-self: center; }
-.steps p { grid-column: 2; margin: 0; color: var(--head-muted); font-size: 14.5px; line-height: 1.5; text-wrap: pretty; }
+.steps p { grid-column: 2; margin: 0; color: var(--head-muted); font-size: 14.5px; line-height: 1.6; text-wrap: pretty; }
 
 .actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
 .btn.primary { background: var(--head-fg); color: var(--head-bg); border-color: var(--head-fg); padding: 13px 30px; font-size: 16px; }
@@ -200,6 +219,10 @@ svg path { fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; s
 
 @media (max-width: 1199px) {
   .notes { display: none; }
+}
+/* Эмоции над столбиками — только там, где для них хватает места */
+@media (max-width: 899px) {
+  .face { display: none; }
 }
 @media (max-width: 860px) {
   .steps { grid-template-columns: 1fr; gap: 20px; max-width: 520px; margin-inline: auto; }
@@ -213,6 +236,6 @@ svg path { fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; s
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .notes li, .play .notes li, .play .mcol { animation: none; opacity: 1; }
+  .notes li, .play .notes li, .play .mcol, .play .face { animation: none; opacity: 1; }
 }
 </style>

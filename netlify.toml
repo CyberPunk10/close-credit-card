@@ -1,0 +1,14 @@
+# Публикация на Netlify: на каждый пуш в main Netlify сам собирает статический сайт.
+# Сайт открывается с корня домена, поэтому NUXT_APP_BASE_URL (подпапка для GitHub Pages) здесь не нужен
+[build]
+  command = "pnpm test && pnpm generate"
+  publish = ".output/public"
+
+[build.environment]
+  NODE_VERSION = "24"
+
+# Сайт одностраничный: любой адрес открывает приложение
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

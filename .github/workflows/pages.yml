@@ -27,6 +27,8 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Расчёт плана и миграции данных — упал тест, сайт не выкладываем
+      - run: pnpm test
       - run: pnpm generate
         env:
           NUXT_APP_BASE_URL: /${{ github.event.repository.name }}/

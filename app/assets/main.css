@@ -22,8 +22,8 @@
   --head-border: #4a5b6c;
   --head-chip: #2f4152;
   --head-chip-fg: #ffffff;
-  --display: 'Unbounded', system-ui, sans-serif;
-  --text: 'Onest', system-ui, sans-serif;
+  --display: 'Unbounded Variable', system-ui, sans-serif;
+  --text: 'Onest Variable', system-ui, sans-serif;
 }
 
 * { box-sizing: border-box; }
