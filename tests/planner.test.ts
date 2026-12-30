@@ -73,7 +73,7 @@ describe('buildPlan', () => {
     // Первые деньги с 20 января: доход 6-го в январе ещё не идёт на погашение
     const s = state([card('a', 1_000_000, 0)], 0, { startDate: '2027-01-20' })
     s.incomes = [{ id: 'x', name: 'Аванс', amount: 126_000, day: 6 }, { id: 'y', name: 'Зарплата', amount: 85_000, day: 20 }]
-    s.expenses = [{ id: 'e', name: 'Траты', amount: 131_000, day: 1 }]
+    s.expenses = [{ id: 'e', name: 'Жильё', amount: 66_000, day: 8 }, { id: 'f', name: 'Продукты', amount: 65_000, day: 21 }]
     const [jan, feb] = buildPlan(s, TODAY).months
     expect(jan!.available).toBe(20_000)
     expect(jan!.schedule.map(x => x.date)).toEqual(['2027-01-20'])
@@ -87,19 +87,20 @@ describe('buildPlan', () => {
 })
 
 describe('несколько дней дохода', () => {
-  // Доход 6-го — 126 000, 20-го — 85 000, траты 111 000
+  // Доход 6-го — 126 000, 20-го — 85 000
   function twoIncomes() {
     const s = state([card('a', 1_000_000, 0, { nextDue: '2027-01-25' })], 0, { startDate: '' })
     s.incomes = [
       { id: 'x', name: 'Аванс', amount: 126_000, day: 6 },
       { id: 'y', name: 'Зарплата', amount: 85_000, day: 20 },
     ]
-    s.expenses = [{ id: 'e', name: 'Траты', amount: 111_000, day: 1 }]
+    // Траты после аванса и после зарплаты
+    s.expenses = [{ id: 'e', name: 'Жильё', amount: 56_000, day: 8 }, { id: 'f', name: 'Продукты', amount: 55_000, day: 21 }]
     return s
   }
 
-  it('каждый месяц — платёж с каждого дня дохода: его доход минус половина трат', () => {
-    // Траты 111 000 пополам: 126 000 − 55 500 = 70 500 → 70 000, остаток 30 000
+  it('каждый месяц — платёж с каждого дня дохода: его доход минус его траты', () => {
+    // 126 000 − 56 000 = 70 000 с 6-го, 85 000 − 55 000 = 30 000 с 20-го
     const [early, late] = buildPlan(twoIncomes(), TODAY).months[0]!.schedule
     expect([early!.date, late!.date]).toEqual(['2027-01-06', '2027-01-20'])
     expect([early!.amount, late!.amount]).toEqual([70_000, 30_000])

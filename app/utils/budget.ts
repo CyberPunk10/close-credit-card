@@ -31,30 +31,44 @@ export function firstMoneyDate(state: Pick<AppState, 'incomes' | 'settings'>, to
   return { date: autoFirstMoneyDate(state.incomes, today), manual: false }
 }
 
-/** Округлить сумму соразмерно: десятки тысяч — до 10 000 ₽, тысячи — до 1 000 ₽, меньше — до 100 ₽ */
+/**
+ * Округлить сумму соразмерно: до 10 000, 1 000 или 100 ₽ — самым крупным шагом,
+ * при котором сумма сдвигается не больше чем на 10% (63 298 → 60 000, 25 750 → 26 000, 1 249 → 1 200)
+ */
 export function roundNice(v: number) {
-  const a = Math.abs(v)
-  const step = a >= 20_000 ? 10_000 : a >= 2_000 ? 1_000 : 100
-  return Math.round(v / step) * step
+  for (const step of [10_000, 1_000]) {
+    const r = Math.round(v / step) * step
+    if (r !== 0 && Math.abs(r - v) <= Math.abs(v) * 0.1) return r
+  }
+  return Math.round(v / 100) * 100
 }
 
 /**
  * Сколько денег на погашение приносит каждый день дохода за месяц.
- * Траты и «оставлять себе» делятся между днями дохода поровну: каждая зарплата
- * закрывает свою часть месяца. Суммы круглые (roundNice), последняя забирает остаток —
+ * Каждая трата относится к доходу, после которого она наступает: доход закрывает траты
+ * до следующего дохода (траты раньше первого дохода — с последнего дохода прошлого месяца).
+ * «Оставлять себе» делится поровну. Суммы круглые (roundNice), последняя забирает остаток —
  * в сумме ровно месячная сумма на погашение. extra — добавка сверх бюджета, по доле дохода
  */
 export function incomeTranches(state: Pick<AppState, 'incomes' | 'expenses' | 'settings'>, extra = 0): { day: number, amount: number }[] {
   const byDay = new Map<number, number>()
   for (const x of paidIncomes(state.incomes)) byDay.set(x.day || 1, (byDay.get(x.day || 1) ?? 0) + Number(x.amount))
   const days = [...byDay].sort(([a], [b]) => a - b)
-  const { income, expenses, reserve, free } = budgetOf(state)
+  const { income, reserve, free } = budgetOf(state)
   const total = free + extra
   if (!days.length || total <= 0) return days.map(([day]) => ({ day, amount: 0 }))
 
-  // Доход дня минус его доля трат; день «в минусе» берёт недостающее у остальных пропорционально
-  const cost = (expenses + reserve) / days.length
-  const raw = days.map(([, amount]) => amount - cost + extra * amount / income)
+  // К какому доходу относится трата: последний доход не позже её числа, иначе — последний доход месяца
+  const costs = days.map(() => reserve / days.length)
+  for (const e of state.expenses) {
+    const day = e.day || 1
+    let k = days.length - 1
+    for (let j = 0; j < days.length; j++) if (days[j]![0] <= day) k = j
+    costs[k]! += Number(e.amount) || 0
+  }
+
+  // Доход дня минус его траты; день «в минусе» берёт недостающее у остальных пропорционально
+  const raw = days.map(([, amount], i) => amount - costs[i]! + extra * amount / income)
   const deficit = raw.reduce((s, x) => s + Math.min(0, x), 0)
   const plus = raw.reduce((s, x) => s + Math.max(0, x), 0)
   const fair = raw.map(x => (x <= 0 ? 0 : x + deficit * x / plus))

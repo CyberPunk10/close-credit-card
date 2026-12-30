@@ -25,37 +25,56 @@ describe('бюджет', () => {
 })
 
 describe('деньги по дням дохода', () => {
-  function budget(incomes: [number, number][], expenses: number, reserve = 0) {
+  function budget(incomes: [number, number][], expenses: [number, number][], reserve = 0) {
     const s = state([], 0, { reserve })
-    s.incomes = incomes.map(([day, amount], i) => ({ id: String(i), name: '', amount, day }))
-    s.expenses = [{ id: 'e', name: '', amount: expenses, day: 1 }]
+    s.incomes = incomes.map(([day, amount], i) => ({ id: `i${i}`, name: '', amount, day }))
+    s.expenses = expenses.map(([day, amount], i) => ({ id: `e${i}`, name: '', amount, day }))
     return s
   }
 
-  it('траты делятся между днями дохода поровну, каждый день даёт свой остаток', () => {
-    // 126 000 и 85 000, траты 131 000 пополам: 60 500 → 60 000 и остаток 20 000
-    expect(incomeTranches(budget([[6, 126_000], [20, 85_000]], 131_000))).toEqual([{ day: 6, amount: 60_000 }, { day: 20, amount: 20_000 }])
+  it('трата относится к доходу, после которого наступает', () => {
+    // Доходы 6-го и 20-го: жильё 8-го — с дохода 6-го, продукты 21-го — с дохода 20-го
+    expect(incomeTranches(budget([[6, 60_000], [20, 40_000]], [[8, 35_000], [21, 25_000]])))
+      .toEqual([{ day: 6, amount: 25_000 }, { day: 20, amount: 15_000 }])
+  })
+
+  it('трата в день дохода — с этого дохода', () => {
+    expect(incomeTranches(budget([[6, 60_000], [20, 40_000]], [[20, 25_000]])))
+      .toEqual([{ day: 6, amount: 60_000 }, { day: 20, amount: 15_000 }])
+  })
+
+  it('трата раньше первого дохода — с последнего дохода прошлого месяца', () => {
+    expect(incomeTranches(budget([[6, 60_000], [20, 40_000]], [[1, 30_000]])))
+      .toEqual([{ day: 6, amount: 60_000 }, { day: 20, amount: 10_000 }])
+  })
+
+  it('«оставлять себе» делится поровну', () => {
+    // По 10 000 с каждого дохода
+    expect(incomeTranches(budget([[6, 60_000], [20, 40_000]], [], 20_000)))
+      .toEqual([{ day: 6, amount: 50_000 }, { day: 20, amount: 30_000 }])
   })
 
   it('в сумме ровно месячная сумма на погашение, остаток — в последний день', () => {
-    const t = incomeTranches(budget([[6, 126_000], [20, 85_000]], 130_012))
+    const t = incomeTranches(budget([[6, 126_000], [20, 85_000]], [[8, 70_000], [22, 60_012]]))
     expect(t.reduce((s, x) => s + x.amount, 0)).toBe(80_988)
-    expect(t[0]!.amount % 10_000).toBe(0)
   })
 
-  it('день, которому не хватает на свою половину трат, берёт недостающее у других', () => {
-    // 150 000 и 20 000, траты 100 000: второй день −30 000 → первый 100 000 − 30 000
-    expect(incomeTranches(budget([[5, 150_000], [20, 20_000]], 100_000))).toEqual([{ day: 5, amount: 70_000 }, { day: 20, amount: 0 }])
+  it('день, которому не хватает на свои траты, берёт недостающее у других', () => {
+    // Второму доходу не хватает 30 000 — их покрывает первый
+    expect(incomeTranches(budget([[5, 150_000], [20, 20_000]], [[25, 50_000], [10, 50_000]])))
+      .toEqual([{ day: 5, amount: 70_000 }, { day: 20, amount: 0 }])
   })
 
   it('доходы одного дня складываются', () => {
-    expect(incomeTranches(budget([[10, 50_000], [10, 30_000]], 20_000))).toEqual([{ day: 10, amount: 60_000 }])
+    expect(incomeTranches(budget([[10, 50_000], [10, 30_000]], [[12, 20_000]]))).toEqual([{ day: 10, amount: 60_000 }])
   })
 
-  it('округление в три шкалы: десятки тысяч, тысячи, сотни', () => {
+  it('округление в три шкалы: самым крупным шагом, который сдвигает сумму не больше чем на 10%', () => {
     expect(roundNice(63_298)).toBe(60_000)
+    expect(roundNice(25_750)).toBe(26_000)
     expect(roundNice(4_380)).toBe(4_000)
     expect(roundNice(1_249)).toBe(1_200)
+    expect(roundNice(340)).toBe(300)
   })
 })
 
