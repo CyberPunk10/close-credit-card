@@ -44,6 +44,8 @@ export default defineNuxtConfig({
         { rel: 'icon', type: 'image/svg+xml', href: `${base}favicon.svg` },
         { rel: 'icon', href: `${base}favicon.ico`, sizes: 'any' },
         { rel: 'apple-touch-icon', href: `${base}apple-touch-icon.png` },
+        // Манифест — прямо в странице: браузер видит его сразу и может предложить установку
+        { rel: 'manifest', href: `${base}manifest.webmanifest` },
       ],
     },
   },

@@ -51,10 +51,10 @@ const emit = defineEmits<{ mode: [toDemo: boolean], toggleIntro: [] }>()
   .bar { margin-bottom: 0; }
 }
 @media (max-width: 600px) {
-  .bar { align-items: flex-start; flex-wrap: wrap; gap: 10px 12px; }
-  .headline { font-size: 15px; flex: 1 1 0; min-width: 0; }
-  /* Переключатель — отдельной строкой под заголовком */
-  .mode { order: 3; flex: 0 0 100%; margin-left: 0; }
+  /* Телефон: шапка в одну строку — переключатель на всю ширину и «?»; название — на вкладке и в интро */
+  .bar { gap: 10px; }
+  .headline { display: none; }
+  .mode { flex: 1; margin-left: 0; }
   .mode button { flex: 1; font-size: 13px; padding: 5px 12px; }
   .btn.about { width: 32px; height: 32px; padding: 0; flex: none; font-size: 15px; display: grid; place-items: center; }
   .about-full { display: none; }

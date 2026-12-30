@@ -78,7 +78,6 @@ function switchMode(toDemo: boolean) {
 
 <template>
   <div class="shell" :class="{ 'intro-open': introOpen }" :style="{ '--sbw': `${scrollbarWidth}px` }">
-    <NuxtPwaManifest />
     <header class="top">
       <div class="wrap">
         <AppHeader :demo="demo" :intro-open="introOpen" @mode="switchMode" @toggle-intro="toggleIntro" />

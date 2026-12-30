@@ -45,8 +45,8 @@ const { steps, current, go } = useSteps()
   .tab {
     display: grid;
     justify-items: center;
-    gap: 2px;
-    padding: 8px 2px 7px;
+    gap: 1px;
+    padding: 6px 2px 5px;
     background: none;
     border: 0;
     color: var(--muted);
@@ -55,7 +55,7 @@ const { steps, current, go } = useSteps()
     cursor: pointer;
     position: relative;
   }
-  .tab svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .tab svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
   .tab.on { color: var(--ink); }
   .tab.on::before { content: ''; position: absolute; top: -1px; left: 25%; right: 25%; height: 3px; border-radius: 0 0 3px 3px; background: var(--ink); }
 }
