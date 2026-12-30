@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { aprOf, buildPlan, DEFAULT_APR, firstMoneyDate, MAX_MONTHS, saveMonthsAfter } from '~/utils/planner'
+import { aprOf, buildPlan, DEFAULT_APR, MAX_MONTHS, saveMonthsAfter, savingsAfterPayoff } from '~/utils/planner'
+import { firstMoneyDate } from '~/utils/budget'
 import { card, state, TODAY } from './helpers'
 
 describe('buildPlan', () => {
@@ -60,15 +61,89 @@ describe('buildPlan', () => {
   })
 
   it('до даты первых денег план ничего не платит', () => {
-    const plan = buildPlan(state([card('a', 100_000, 0)], 50_000, { startDate: '2027-03-10' }), TODAY)
+    const s = state([card('a', 100_000, 0)], 0, { startDate: '2027-03-10' })
+    s.incomes = [{ id: 'x', name: 'Зарплата', amount: 50_000, day: 15 }]
+    const plan = buildPlan(s, TODAY)
     expect(plan.months[0]!.available).toBe(0)
     expect(plan.months[1]!.available).toBe(0)
-    expect(plan.months[2]!.schedule[0]!.date).toBe('2027-03-10')
+    expect(plan.months[2]!.schedule[0]!.date).toBe('2027-03-15')
+  })
+
+  it('в месяце первых денег считаются только доходы с этой даты', () => {
+    // Первые деньги с 20 января: доход 6-го в январе ещё не идёт на погашение
+    const s = state([card('a', 1_000_000, 0)], 0, { startDate: '2027-01-20' })
+    s.incomes = [{ id: 'x', name: 'Аванс', amount: 126_000, day: 6 }, { id: 'y', name: 'Зарплата', amount: 85_000, day: 20 }]
+    s.expenses = [{ id: 'e', name: 'Траты', amount: 131_000, day: 1 }]
+    const [jan, feb] = buildPlan(s, TODAY).months
+    expect(jan!.available).toBe(20_000)
+    expect(jan!.schedule.map(x => x.date)).toEqual(['2027-01-20'])
+    expect(feb!.available).toBe(80_000)
   })
 
   it('карта без долга в план не попадает', () => {
     const plan = buildPlan(state([card('a', 100_000, 0), card('empty', 0, 30)], 50_000), TODAY)
     expect(plan.months.flatMap(m => m.schedule).some(x => x.cardId === 'empty')).toBe(false)
+  })
+})
+
+describe('несколько дней дохода', () => {
+  // Доход 6-го — 126 000, 20-го — 85 000, траты 111 000
+  function twoIncomes() {
+    const s = state([card('a', 1_000_000, 0, { nextDue: '2027-01-25' })], 0, { startDate: '' })
+    s.incomes = [
+      { id: 'x', name: 'Аванс', amount: 126_000, day: 6 },
+      { id: 'y', name: 'Зарплата', amount: 85_000, day: 20 },
+    ]
+    s.expenses = [{ id: 'e', name: 'Траты', amount: 111_000, day: 1 }]
+    return s
+  }
+
+  it('каждый месяц — платёж с каждого дня дохода: его доход минус половина трат', () => {
+    // Траты 111 000 пополам: 126 000 − 55 500 = 70 500 → 70 000, остаток 30 000
+    const [early, late] = buildPlan(twoIncomes(), TODAY).months[0]!.schedule
+    expect([early!.date, late!.date]).toEqual(['2027-01-06', '2027-01-20'])
+    expect([early!.amount, late!.amount]).toEqual([70_000, 30_000])
+  })
+
+  it('у платежей с разных дней разные ключи — автозаполнение записывает каждый отдельно', () => {
+    const keys = buildPlan(twoIncomes(), TODAY).months[0]!.schedule.map(x => x.key)
+    expect(new Set(keys).size).toBe(2)
+  })
+
+  it('доход позже даты платежа — платёж к дате платежа', () => {
+    const s = twoIncomes()
+    s.cards[0]!.nextDue = '2027-01-15'
+    expect(buildPlan(s, TODAY).months[0]!.schedule.map(x => x.date)).toEqual(['2027-01-06', '2027-01-15'])
+  })
+})
+
+describe('сравнение «если отдавать больше»', () => {
+  it('добавка к бюджету ускоряет погашение и не сдвигает даты платежей', () => {
+    const s = state([card('a', 100_000, 30)], 20_000, { startDate: '' })
+    s.incomes = [{ id: 'x', name: 'Зарплата', amount: 20_000, day: 10 }]
+    const base = buildPlan(s, TODAY)
+    const boosted = buildPlan(s, TODAY, { extraPerMonth: 10_000 })
+    expect(boosted.payoffMonth! < base.payoffMonth!).toBe(true)
+    expect(boosted.totalInterest).toBeLessThan(base.totalInterest)
+    expect(boosted.firstMoney).toBe(base.firstMoney)
+    expect(boosted.months[0]!.schedule[0]!.date).toBe(base.months[0]!.schedule[0]!.date)
+  })
+})
+
+describe('накопления после погашения', () => {
+  it('та же сумма каждый месяц до конца года погашения, в день дохода', () => {
+    // 100 000 при 50 000 в месяц без процентов — закрыто в феврале, остаётся 10 месяцев
+    const plan = buildPlan(state([card('a', 100_000, 0)], 50_000), TODAY)
+    const { monthly, months } = savingsAfterPayoff(plan, 10)
+    expect(monthly).toBe(50_000)
+    expect(months).toHaveLength(10)
+    expect(months[0]).toEqual({ month: '2027-03', date: '2027-03-10', put: 50_000, total: 50_000 })
+    expect(months.at(-1)!.total).toBe(500_000)
+  })
+
+  it('день дохода не выходит за конец месяца', () => {
+    const plan = buildPlan(state([card('a', 100_000, 0)], 100_000), TODAY)
+    expect(savingsAfterPayoff(plan, 31).months[0]!.date).toBe('2027-02-28')
   })
 })
 

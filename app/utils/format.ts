@@ -56,7 +56,7 @@ export function plural(n: number, one: string, few: string, many: string) {
   return many
 }
 
-export const uid = () => Math.random().toString(36).slice(2, 10)
+export const uid = () => crypto.randomUUID()
 
 /** YYYY-MM-DD → Date в местном времени */
 export function parseDate(date: string) {

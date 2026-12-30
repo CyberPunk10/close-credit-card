@@ -10,28 +10,15 @@ const NAMES = [
 ]
 
 const open = ref(false)
-const root = ref<HTMLElement>()
-const listId = `names-${Math.random().toString(36).slice(2, 8)}`
+const root = useTemplateRef('root')
+const listId = useId()
 
 function pick(name: string) {
   model.value = name
   open.value = false
 }
 
-function onDoc(e: MouseEvent) {
-  if (open.value && root.value && !root.value.contains(e.target as Node)) open.value = false
-}
-function onKey(e: KeyboardEvent) {
-  if (e.key === 'Escape') open.value = false
-}
-onMounted(() => {
-  document.addEventListener('click', onDoc)
-  document.addEventListener('keydown', onKey)
-})
-onBeforeUnmount(() => {
-  document.removeEventListener('click', onDoc)
-  document.removeEventListener('keydown', onKey)
-})
+useDismiss(target => !!root.value?.contains(target), () => { open.value = false }, open)
 </script>
 
 <template>

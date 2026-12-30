@@ -2,8 +2,6 @@
 // Шпаргалка: пишется обычным текстом. Если строки пронумерованы подряд (1. 2. 3.),
 // текст превращается в плашки, которые можно переставлять. «Изменить» снова показывает текст —
 // уже в новом порядке.
-import type { CheatStep } from '~/utils/types'
-
 const { state } = useAppState()
 const steps = computed(() => state.value.cheatSheet)
 const free = computed(() => state.value.cheatFree)
@@ -12,39 +10,12 @@ const isEmpty = computed(() => !steps.value.length && !free.value.trim())
 const editing = ref(false)
 const draft = ref('')
 const showEditor = computed(() => editing.value || isEmpty.value)
-
-/** Плашки → текст с номерами в текущем порядке */
-function toText() {
-  if (steps.value.length) return steps.value.map((s, i) => `${i + 1}. ${s.text}`).join('\n')
-  return free.value
-}
-
-/** Текст → плашки, если строки пронумерованы подряд с единицы; иначе null */
-function parseSteps(text: string): CheatStep[] | null {
-  const lines = text.split('\n')
-  const out: CheatStep[] = []
-  for (const raw of lines) {
-    const line = raw.trimEnd()
-    if (!line.trim()) continue
-    const m = line.match(/^\s*(\d+)\s*[.)]\s*(.*)$/)
-    if (m) {
-      if (Number(m[1]) !== out.length + 1) return null
-      out.push({ id: uid(), text: m[2]!.trim() })
-    }
-    else {
-      // Строка без номера до первого пункта — это не нумерованный список
-      if (!out.length) return null
-      // Продолжение предыдущего пункта
-      out[out.length - 1]!.text += `\n${line.trim()}`
-    }
-  }
-  return out.length ? out : null
-}
+const editor = useTemplateRef('editor')
 
 function startEdit() {
-  draft.value = toText()
+  draft.value = steps.value.length ? stepsToText(steps.value) : free.value
   editing.value = true
-  nextTick(() => document.querySelector<HTMLTextAreaElement>('.cheat textarea')?.focus())
+  nextTick(() => editor.value?.focus())
 }
 
 function save() {
@@ -55,99 +26,19 @@ function save() {
   editing.value = false
 }
 
-function cancelEdit() {
-  editing.value = false
-}
+/* ---------- Перестановка плашек: мышью — тянуть, пальцем — удержать и тянуть, клавиатурой — Alt+↑/↓ ---------- */
+const list = useTemplateRef('list')
+const { dragId, onPointerDown, dragStyle } = useListDrag(() => state.value.cheatSheet, list, { holdToDrag: true })
 
-function move(i: number, d: number) {
-  const list = state.value.cheatSheet
-  const j = i + d
-  if (j < 0 || j >= list.length) return
-  ;[list[i], list[j]] = [list[j]!, list[i]!]
-}
-
-/* ---------- Перетаскивание плашек ---------- */
-const root = ref<HTMLElement>()
-const list = ref<HTMLElement>()
-const dragId = ref<string | null>(null)
-const offset = ref(0)
-let pending: { id: string, y: number, touch: boolean, timer?: ReturnType<typeof setTimeout> } | null = null
-let startY = 0
-const GAP = 8
-
-function onDown(e: PointerEvent, id: string) {
-  if (e.button !== 0) return
-  const touch = e.pointerType === 'touch'
-  pending = { id, y: e.clientY, touch }
-  // Слушаем окно: при перестановке плашка переезжает в списке, и её собственные события теряются
-  window.addEventListener('pointermove', onMove)
-  window.addEventListener('pointerup', stopDrag)
-  window.addEventListener('pointercancel', stopDrag)
-  // На телефоне начинаем перетаскивание после удержания, иначе страница не прокручивалась бы
-  if (touch) pending.timer = setTimeout(beginDrag, 280)
-}
-
-function beginDrag() {
-  if (!pending) return
-  dragId.value = pending.id
-  startY = pending.y
-  offset.value = 0
-  navigator.vibrate?.(10)
-}
-
-function onMove(e: PointerEvent) {
-  if (!pending) return
-  if (!dragId.value) {
-    if (Math.abs(e.clientY - pending.y) < 6) return
-    // Палец сдвинулся до удержания — это прокрутка, а не перетаскивание
-    if (pending.touch) { stopDrag(); return }
-    beginDrag()
-  }
-  offset.value = e.clientY - startY
-  const items = [...(list.value?.children ?? [])] as HTMLElement[]
-  const i = state.value.cheatSheet.findIndex(s => s.id === dragId.value)
-  const next = items[i + 1]
-  const prev = items[i - 1]
-  // Перескочили середину соседа — меняемся местами, плашка остаётся под пальцем
-  if (offset.value > 0 && next) {
-    const h = next.offsetHeight + GAP
-    if (offset.value > h / 2) { move(i, 1); startY += h; offset.value -= h }
-  }
-  else if (offset.value < 0 && prev) {
-    const h = prev.offsetHeight + GAP
-    if (-offset.value > h / 2) { move(i, -1); startY -= h; offset.value += h }
-  }
-}
-
-function stopDrag() {
-  if (pending?.timer) clearTimeout(pending.timer)
-  pending = null
-  dragId.value = null
-  offset.value = 0
-  window.removeEventListener('pointermove', onMove)
-  window.removeEventListener('pointerup', stopDrag)
-  window.removeEventListener('pointercancel', stopDrag)
-}
-
-// Пока тянем пальцем, страница не должна прокручиваться
-function onTouchMove(e: TouchEvent) {
-  if (dragId.value) e.preventDefault()
-}
-onMounted(() => root.value?.addEventListener('touchmove', onTouchMove, { passive: false }))
-onBeforeUnmount(() => {
-  root.value?.removeEventListener('touchmove', onTouchMove)
-  stopDrag()
-})
-
-// Клавиатура: шаг в фокусе двигается Alt+↑ / Alt+↓
 function onKey(e: KeyboardEvent, i: number) {
-  if (e.altKey && e.key === 'ArrowUp') { e.preventDefault(); move(i, -1) }
-  if (e.altKey && e.key === 'ArrowDown') { e.preventDefault(); move(i, 1) }
+  if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
+  e.preventDefault()
+  moveItem(state.value.cheatSheet, i, e.key === 'ArrowUp' ? -1 : 1)
 }
 </script>
 
 <template>
-  <section ref="root" class="cheat panel" aria-labelledby="cheat-title">
+  <section class="cheat panel" aria-labelledby="cheat-title">
     <div class="top">
       <h3 id="cheat-title">Шпаргалка для себя</h3>
       <button v-if="!showEditor" class="btn ghost" @click="startEdit">Изменить</button>
@@ -160,13 +51,13 @@ function onKey(e: KeyboardEvent, i: number) {
         Пронумеруйте шаги с новой строки — 1., 2., 3., — и они станут карточками, которые можно переставлять.
       </p>
       <textarea
-        v-model="draft" class="input editor" rows="5"
+        ref="editor" v-model="draft" class="input editor" rows="5"
         placeholder="1. Перевожу деньги с Озона на Т-Банк по СБП&#10;2. Гашу платёж для беспроцентного периода&#10;3. После выписки возвращаю деньги на Озон"
         @keydown.ctrl.enter="save" @keydown.meta.enter="save"
       />
       <div class="actions">
         <button class="btn" @click="save">Сохранить</button>
-        <button v-if="!isEmpty" class="btn link" @click="cancelEdit">Отмена</button>
+        <button v-if="!isEmpty" class="btn link" @click="editing = false">Отмена</button>
       </div>
     </template>
 
@@ -177,9 +68,9 @@ function onKey(e: KeyboardEvent, i: number) {
         <li
           v-for="(st, i) in steps" :key="st.id"
           class="plate" :class="{ dragging: dragId === st.id }"
-          :style="dragId === st.id ? { transform: `translateY(${offset}px)` } : undefined"
+          :style="dragStyle(st.id)"
           tabindex="0" :aria-label="`Шаг ${i + 1}: ${st.text}`"
-          @pointerdown="onDown($event, st.id)"
+          @pointerdown="onPointerDown($event, st.id)"
           @keydown="onKey($event, i)"
         >
           <span class="n">{{ i + 1 }}</span>

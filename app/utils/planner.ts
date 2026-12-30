@@ -1,5 +1,6 @@
 import type { AppState, Card, Strategy } from './types'
-import { addMonths, dayMonth, isoDate, monthEnd, monthsBetween, nextDayOfMonth, pad, rub, ym } from './format'
+import { addMonths, dayMonth, isoDate, monthEnd, monthsBetween, pad, rub, ym } from './format'
+import { budgetOf, firstIncomeDay, firstMoneyDate, incomeTranches } from './budget'
 
 export interface CardMonth {
   /** Долг на начало месяца */
@@ -11,18 +12,12 @@ export interface CardMonth {
   graceNeed: number
   /** Беспроцентный платёж внесён — процентов за месяц нет */
   graceOk: boolean
-  /** Уже внесено в этом месяце (из журнала, только текущий месяц) */
+  /** Уже внесено в этом месяце (из истории, только текущий месяц) */
   done: number
   /** Сколько ещё заплатить по плану */
   pay: number
-  /** Из журнала текущего месяца: долг, ушедший с этой карты на другие (перевод / снятие) */
-  moveOut: number
-  /** Покупки и начисления, записанные в журнал в этом месяце */
-  other: number
-  /** Из журнала текущего месяца: долг, погашенный переводом / снятием с другой карты */
-  moveIn: number
-  /** Из журнала текущего месяца: комиссии за переводы и снятия */
-  fees: number
+  /** Проценты и начисления, уже записанные в этом месяце (только текущий месяц) */
+  charged: number
   end: number
 }
 
@@ -85,18 +80,10 @@ export const MAX_MONTHS = 120
 /** Сколько месяцев накоплений показывать после погашения: до конца года погашения */
 export const saveMonthsAfter = (payoffMonth: string) => 12 - Number(payoffMonth.slice(5, 7))
 const isBlank = (v: unknown) => v === null || v === undefined || v === ''
-/** Когда появятся первые деньги на погашение: из настроек или ближайший день дохода */
-export function firstMoneyDate(state: AppState, today = new Date()) {
-  if (state.settings.startDate) return { date: state.settings.startDate, manual: true }
-  const days = state.incomes.filter(x => Number(x.amount) > 0).map(x => x.day || 1)
-  if (!days.length) return { date: isoDate(today), manual: false }
-  return { date: days.map(d => nextDayOfMonth(d, today)).sort()[0]!, manual: false }
-}
 
 export const aprOf = (c: Card) => (isBlank(c.apr) ? DEFAULT_APR : Math.max(0, Number(c.apr) || 0))
 const amount = (v: unknown) => (isBlank(v) ? 0 : Math.max(0, Math.round(Number(v) || 0)))
 
-const sumAmounts = (xs: { amount: number }[]) => xs.reduce((s, x) => s + (Number(x.amount) || 0), 0)
 const total = (d: Record<string, number>) => Object.values(d).reduce((s, x) => s + x, 0)
 
 function payOrder(cards: Card[], debt: Record<string, number>, strategy: Strategy) {
@@ -106,22 +93,25 @@ function payOrder(cards: Card[], debt: Record<string, number>, strategy: Strateg
   return list
 }
 
-export function buildPlan(state: AppState, today = new Date()): PlanResult {
-  const { incomes, expenses, settings, journal } = state
-  const cards = state.cards
+export interface PlanOptions {
+  /** Сколько сверх бюджета отдавать по картам каждый месяц — для сравнения «а если больше» */
+  extraPerMonth?: number
+}
+
+export function buildPlan(state: AppState, today = new Date(), options: PlanOptions = {}): PlanResult {
+  const { incomes, settings, journal, cards } = state
   const start = ym(today)
   const refDate = isoDate(today)
-  // Платим в день первого дохода, если он не позже даты платежа по карте
-  const incomeDays = incomes.filter(x => Number(x.amount) > 0).map(x => x.day || 1).sort((a, b) => a - b)
-  const firstIncome = incomeDays[0] ?? 1
+  // Без даты платежа по карте платим в день первого дохода
+  const firstIncome = firstIncomeDay(incomes) ?? 1
+  // Сколько денег на погашение приносит каждый день дохода
+  const tranches = incomeTranches(state, options.extraPerMonth)
 
   const debt: Record<string, number> = {}
   for (const c of cards) debt[c.id] = Math.max(0, Math.round(c.debt))
 
-  const income = sumAmounts(incomes)
-  const exp = sumAmounts(expenses)
-  const reserve = Math.max(0, settings.reserve || 0)
-  const free = income - exp - reserve
+  const { income, expenses: exp, reserve } = budgetOf(state)
+  const free = income - exp - reserve + (options.extraPerMonth ?? 0)
   // До первых денег платить нечем: месяцы раньше — без денег, в месяце первых денег платим не раньше этой даты
   const fm = firstMoneyDate(state, today)
   const firstMoney = fm.date < refDate ? refDate : fm.date
@@ -130,22 +120,11 @@ export function buildPlan(state: AppState, today = new Date()): PlanResult {
   // Что уже сделано в текущем месяце — чтобы не планировать эти деньги второй раз,
   // и чтобы показать честный долг на начало месяца
   const doneByCard: Record<string, number> = {}
-  const jIn: Record<string, number> = {}
-  const jOut: Record<string, number> = {}
-  const jFees: Record<string, number> = {}
-  const jOther: Record<string, number> = {}
-  const add = (m: Record<string, number>, id: string | undefined, v: number) => {
-    if (id) m[id] = (m[id] || 0) + v
-  }
+  const chargedByCard: Record<string, number> = {}
   for (const j of journal) {
     if (!j.date.startsWith(start)) continue
-    if (j.type === 'payment') add(doneByCard, j.cardId, j.amount)
-    if (j.type === 'cashout' || j.type === 'transfer') {
-      add(jOut, j.cardId, j.amount)
-      add(jFees, j.cardId, j.fee || 0)
-      add(jIn, j.toCardId, j.amount)
-    }
-    if (j.type === 'purchase' || j.type === 'interest' || j.type === 'fee') add(jOther, j.cardId, j.amount)
+    const into = j.type === 'payment' ? doneByCard : chargedByCard
+    into[j.cardId] = (into[j.cardId] || 0) + j.amount
   }
 
   // Платёжный календарь карты: число платежа и в каком месяце плана ближайший платёж
@@ -191,12 +170,9 @@ export function buildPlan(state: AppState, today = new Date()): PlanResult {
     for (const c of cards) {
       const s = debt[c.id]!
       const done = first ? doneByCard[c.id] || 0 : 0
-      const moveIn = first ? jIn[c.id] || 0 : 0
-      const moveOut = first ? jOut[c.id] || 0 : 0
-      const jFee = first ? jFees[c.id] || 0 : 0
-      const other = first ? jOther[c.id] || 0 : 0
+      const charged = first ? chargedByCard[c.id] || 0 : 0
       // Долг на начало месяца: текущий минус то, что уже произошло в этом месяце
-      const monthStartDebt = Math.max(0, s + done + moveIn - moveOut - jFee - other)
+      const monthStartDebt = Math.max(0, s + done - charged)
       totalStart += monthStartDebt
       // Сколько внести в этом месяце, чтобы не было процентов:
       // в месяц ближайшего платежа — сумму из графика минус внесённое заранее,
@@ -207,10 +183,21 @@ export function buildPlan(state: AppState, today = new Date()): PlanResult {
           ? Math.max(0, Math.min(monthStartDebt, amount(c.gracePayment)) - towardGrace[c.id]!)
           : monthStartDebt
       }
-      cm[c.id] = { start: monthStartDebt, interest: 0, min: 0, graceNeed, graceOk: false, done, pay: 0, moveOut, moveIn, other, fees: jFee, end: 0 }
+      cm[c.id] = { start: monthStartDebt, interest: 0, min: 0, graceNeed, graceOk: false, done, pay: 0, charged, end: 0 }
     }
 
-    let cash = i < moneyOffset ? 0 : Math.max(0, free - (first ? total(doneByCard) : 0))
+    // Деньги месяца — части дней дохода. До первых денег их нет; в месяце первых денег — только
+    // доходы с этой даты. Уже внесённое в этом месяце вычитаем из самых ранних частей
+    const parts = i < moneyOffset
+      ? []
+      : tranches.filter(t => i > moneyOffset || t.day >= Number(firstMoney.slice(8))).map(t => ({ day: t.day, left: t.amount }))
+    let spent = first ? total(doneByCard) : 0
+    for (const part of parts) {
+      const take = Math.min(spent, part.left)
+      part.left -= take
+      spent -= take
+    }
+    let cash = parts.reduce((s, p) => s + p.left, 0)
     const available = cash
     if (free <= 0 && first) warnings.push('Траты и резерв не меньше дохода — на погашение ничего не остаётся.')
 
@@ -287,20 +274,31 @@ export function buildPlan(state: AppState, today = new Date()): PlanResult {
     }
     const totalEnd = total(debt)
 
-    // 5. Раскладываем платежи по дням
+    // 5. Раскладываем платежи по дням дохода: деньги каждого дня — своя часть месячной суммы.
+    // Карты с более ранней датой платежа получают деньги раньше
     const schedule: ScheduledItem[] = []
-    for (const c of cards) {
+    const toPay = cards.filter(c => cm[c.id]!.pay > 0).sort((a, b) => dueDay[a.id]! - dueDay[b.id]!)
+    for (const c of toPay) {
       const row = cm[c.id]!
-      if (row.pay <= 0) continue
       const day = Math.min(dueDay[c.id]!, lastDayNum)
       // До какой даты: в месяце платежа — его число, раньше — дата ближайшего платежа
       const due = i < dueOffset[c.id]! ? c.nextDue : `${month}-${pad(day)}`
-      let date = `${month}-${pad(Math.min(firstIncome <= day ? firstIncome : day, lastDayNum))}`
-      if (first && date < refDate) date = refDate
-      if (i === moneyOffset && date < firstMoney) date = firstMoney
-      schedule.push({ key: `${month}:pay:${c.id}`, date, kind: 'payment', cardId: c.id, amount: row.pay, due, grace: row.graceNeed > 0 && row.graceOk })
+      const grace = row.graceNeed > 0 && row.graceOk
+      let rest = row.pay
+      for (const part of parts) {
+        const amount = part === parts.at(-1) ? rest : Math.min(rest, part.left)
+        if (amount <= 0) continue
+        part.left -= amount
+        rest -= amount
+        // Доход позже даты платежа — платим к дате платежа (деньгами прошлого дохода)
+        let date = `${month}-${pad(Math.min(part.day <= day ? part.day : day, lastDayNum))}`
+        if (first && date < refDate) date = refDate
+        if (i === moneyOffset && date < firstMoney) date = firstMoney
+        schedule.push({ key: `${month}:pay:${c.id}:${part.day}`, date, kind: 'payment', cardId: c.id, amount, due, grace })
+        if (rest <= 0) break
+      }
     }
-    schedule.sort((a, b) => a.date.localeCompare(b.date))
+    schedule.sort((a, b) => a.date.localeCompare(b.date) || a.cardId.localeCompare(b.cardId))
 
     result.months.push({
       month,
@@ -328,4 +326,17 @@ export function buildPlan(state: AppState, today = new Date()): PlanResult {
   }
 
   return result
+}
+
+/** Накопления после погашения: та же сумма каждый месяц до конца года погашения, без процентов по вкладу */
+export function savingsAfterPayoff(plan: PlanResult, payDay: number) {
+  const last = plan.months.at(-1)
+  const monthly = Math.max(0, last?.free ?? 0)
+  if (!plan.payoffMonth || !last || monthly <= 0) return { monthly, months: [] }
+  const months = Array.from({ length: saveMonthsAfter(plan.payoffMonth) }, (_, i) => {
+    const month = addMonths(last.month, i + 1)
+    const day = Math.min(payDay, Number(monthEnd(month).slice(8)))
+    return { month, date: `${month}-${pad(day)}`, put: monthly, total: last.leftover + monthly * (i + 1) }
+  })
+  return { monthly, months }
 }

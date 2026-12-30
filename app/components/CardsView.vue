@@ -11,38 +11,20 @@ function add() {
   state.value.cards.push(emptyCard(state.value.cards.map(c => c.color)))
 }
 
-function move(i: number, d: number) {
-  const list = state.value.cards
-  const j = i + d
-  if (j < 0 || j >= list.length) return
-  ;[list[i], list[j]] = [list[j]!, list[i]!]
-}
+const move = (i: number, d: number) => moveItem(state.value.cards, i, d)
 
 function confirmRemove(c: Card) {
   menuFor.value = null
-  if (confirm(`Удалить карту «${c.name}»? Записи журнала по ней останутся.`)) removeCard(c.id)
+  if (confirm(`Удалить карту «${c.name}»?`)) removeCard(c.id)
 }
 
 /* ---------- Меню настроек карточки ---------- */
 const menuFor = ref<string | null>(null)
-function onDocClick(e: MouseEvent) {
-  if (menuFor.value && !(e.target as HTMLElement).closest('.settings')) menuFor.value = null
-}
-function onDocKey(e: KeyboardEvent) {
-  if (e.key === 'Escape') menuFor.value = null
-}
-onMounted(() => {
-  document.addEventListener('click', onDocClick)
-  document.addEventListener('keydown', onDocKey)
-})
-onBeforeUnmount(() => {
-  document.removeEventListener('click', onDocClick)
-  document.removeEventListener('keydown', onDocKey)
-  stopDrag()
-})
+useDismiss(target => !!(target as Element).closest?.('.settings'), () => { menuFor.value = null }, computed(() => menuFor.value !== null))
+onBeforeUnmount(() => stopDrag())
 
 /* ---------- Перетаскивание карточек за ручку ---------- */
-const grid = ref<HTMLElement>()
+const grid = useTemplateRef('grid')
 const dragId = ref<string | null>(null)
 const drag = reactive({ x: 0, y: 0 })
 let grab = { dx: 0, dy: 0 }

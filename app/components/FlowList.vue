@@ -1,71 +1,22 @@
 <script setup lang="ts">
+// Список доходов или трат: название, сумма в месяц, число месяца. Строки переставляются за ручку
 import type { Flow } from '~/utils/types'
 
-const props = defineProps<{ title: string, items: Flow[], addLabel: string, placeholder: string, empty: string }>()
+defineProps<{ title: string, addLabel: string, placeholder: string, empty: string }>()
+const items = defineModel<Flow[]>('items', { required: true })
 
-const total = computed(() => props.items.reduce((s, x) => s + (Number(x.amount) || 0), 0))
-const list = ref<HTMLElement>()
+const total = computed(() => sumAmounts(items.value))
+const list = useTemplateRef('list')
+const { dragId, onPointerDown, dragStyle } = useListDrag(() => items.value, list, { itemSelector: '.row.item' })
 
 function add() {
-  props.items.push({ id: uid(), name: '', amount: 0, day: 1 })
+  items.value.push({ id: uid(), name: '', amount: 0, day: 1 })
   // Сразу ставим курсор в название новой строки
   nextTick(() => list.value?.querySelector<HTMLInputElement>('.row:last-child .name')?.focus())
 }
 function remove(id: string) {
-  const i = props.items.findIndex(x => x.id === id)
-  if (i >= 0) props.items.splice(i, 1)
+  items.value = items.value.filter(x => x.id !== id)
 }
-function move(i: number, d: number) {
-  const j = i + d
-  if (j < 0 || j >= props.items.length) return
-  const [it] = props.items.splice(i, 1)
-  props.items.splice(j, 0, it!)
-}
-
-/* ---------- Перетаскивание строк за ручку ---------- */
-const dragId = ref<string | null>(null)
-const offset = ref(0)
-let startY = 0
-const GAP = 8
-
-function rowEls() {
-  return [...(list.value?.querySelectorAll<HTMLElement>('.row.item') ?? [])]
-}
-function startDrag(e: PointerEvent, id: string) {
-  if (e.button !== 0) return
-  e.preventDefault()
-  dragId.value = id
-  startY = e.clientY
-  offset.value = 0
-  window.addEventListener('pointermove', onDrag)
-  window.addEventListener('pointerup', stopDrag)
-  window.addEventListener('pointercancel', stopDrag)
-}
-function onDrag(e: PointerEvent) {
-  if (!dragId.value) return
-  offset.value = e.clientY - startY
-  const els = rowEls()
-  const i = props.items.findIndex(x => x.id === dragId.value)
-  const next = els[i + 1]
-  const prev = els[i - 1]
-  // Перескочили середину соседней строки — меняемся местами, строка остаётся под пальцем
-  if (offset.value > 0 && next) {
-    const h = next.offsetHeight + GAP
-    if (offset.value > h / 2) { move(i, 1); startY += h; offset.value -= h }
-  }
-  else if (offset.value < 0 && prev) {
-    const h = prev.offsetHeight + GAP
-    if (-offset.value > h / 2) { move(i, -1); startY -= h; offset.value += h }
-  }
-}
-function stopDrag() {
-  dragId.value = null
-  offset.value = 0
-  window.removeEventListener('pointermove', onDrag)
-  window.removeEventListener('pointerup', stopDrag)
-  window.removeEventListener('pointercancel', stopDrag)
-}
-onBeforeUnmount(stopDrag)
 </script>
 
 <template>
@@ -83,20 +34,30 @@ onBeforeUnmount(stopDrag)
       <div
         v-for="(it, i) in items" :key="it.id"
         class="row item" :class="{ dragging: dragId === it.id }"
-        :style="dragId === it.id ? { transform: `translateY(${offset}px)` } : undefined"
+        :style="dragStyle(it.id)"
       >
         <button
           class="handle" type="button" title="Перетащите, чтобы поменять порядок" :aria-label="`Переместить ${it.name || 'строку'}`"
-          @pointerdown="startDrag($event, it.id)" @keydown.up.prevent="move(i, -1)" @keydown.down.prevent="move(i, 1)"
+          @pointerdown="onPointerDown($event, it.id)" @keydown.up.prevent="moveItem(items, i, -1)" @keydown.down.prevent="moveItem(items, i, 1)"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="1.4" /><circle cx="15" cy="6" r="1.4" /><circle cx="9" cy="12" r="1.4" /><circle cx="15" cy="12" r="1.4" /><circle cx="9" cy="18" r="1.4" /><circle cx="15" cy="18" r="1.4" /></svg>
         </button>
-        <input v-model="it.name" class="input name" :placeholder="placeholder" aria-label="Название">
-        <span class="ctl">
-          <input v-model.number="it.amount" class="input num" type="number" min="0" step="500" aria-label="Сумма в месяц">
-          <i>₽</i>
-        </span>
-        <input v-model.number="it.day" class="input day" type="number" min="1" max="31" aria-label="Число месяца" title="Число месяца">
+        <!-- Подписи полей видны на телефоне, где у строк нет общей шапки -->
+        <label class="cell name-cell">
+          <span class="cap small muted">Название</span>
+          <input v-model="it.name" class="input name" :placeholder="placeholder" aria-label="Название">
+        </label>
+        <label class="cell">
+          <span class="cap small muted">В месяц</span>
+          <span class="ctl">
+            <input v-model.number="it.amount" class="input num" type="number" min="0" step="500" aria-label="Сумма в месяц">
+            <i>₽</i>
+          </span>
+        </label>
+        <label class="cell">
+          <span class="cap small muted">Число</span>
+          <input v-model.number="it.day" class="input day" type="number" min="1" max="31" aria-label="Число месяца" title="Число месяца">
+        </label>
         <button class="remove" type="button" :aria-label="`Удалить ${it.name || 'строку'}`" title="Удалить" @click="remove(it.id)">✕</button>
       </div>
     </div>
@@ -134,6 +95,8 @@ onBeforeUnmount(stopDrag)
 .handle:hover, .dragging .handle { color: var(--ink); }
 .dragging .handle { cursor: grabbing; }
 .labels { padding-left: 2px; }
+.cell { display: grid; gap: 3px; min-width: 0; }
+.cap { display: none; }
 .ctl { position: relative; display: block; }
 .ctl .input { padding-right: 26px; }
 .ctl i { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 14px; color: var(--muted); pointer-events: none; }
@@ -152,12 +115,20 @@ onBeforeUnmount(stopDrag)
 .remove:hover { color: var(--debt); background: var(--soft); }
 
 @media (max-width: 520px) {
-  /* Узкий экран: название на всю строку, под ним сумма, число и удаление */
+  /* Узкий экран: каждая строка — отдельная плашка с подписями полей.
+     Ручка слева на всю высоту, сверху название и удаление, снизу сумма и число */
   .labels { display: none; }
-  /* Ручка — слева на обе строки: название сверху, сумма, число и удаление снизу */
-  .row { grid-template-columns: 18px minmax(0, 1fr) 64px 28px; padding-bottom: 10px; border-bottom: 1px solid var(--soft); }
-  .row .handle { grid-row: 1 / span 2; align-self: center; }
-  .row .name { grid-column: 2 / -1; }
-  .handle { color: var(--muted); }
+  .cap { display: block; }
+  .row.item {
+    grid-template-columns: 18px minmax(0, 1fr) 72px 28px;
+    row-gap: 10px;
+    padding: 10px 8px 12px 6px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--bg);
+  }
+  .row .handle { grid-row: 1 / span 2; align-self: center; color: var(--muted); }
+  .name-cell { grid-column: 2 / 4; }
+  .remove { grid-column: 4; grid-row: 1; align-self: end; margin-bottom: 3px; }
 }
 </style>

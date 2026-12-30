@@ -1,5 +1,5 @@
 import type { AppState, Card } from '~/utils/types'
-import { SCHEMA_VERSION } from '~/composables/useAppState'
+import { SCHEMA_VERSION } from '~/utils/migrations'
 
 /** «Сегодня» во всех тестах — 1 января 2027: расчёт не зависит от реальной даты */
 export const TODAY = new Date(2027, 0, 1)
@@ -16,7 +16,7 @@ export function state(cards: Card[], free: number, settings: Partial<AppState['s
     incomes: [{ id: 'salary', name: 'Зарплата', amount: free, day: 1 }],
     expenses: [],
     settings: {
-      strategy: 'avalanche', reserve: 0, exampleBudget: false, keepGrace: false,
+      strategy: 'avalanche', reserve: 0, keepGrace: false,
       startDate: '2027-01-01', onboarded: true, step: 'plan', autopilot: false, autoThrough: '',
       ...settings,
     },

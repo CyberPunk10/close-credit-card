@@ -27,7 +27,7 @@ export function useAutopilot() {
       if (m?.month === month) {
         for (const it of m.schedule) {
           if (it.date >= today || logged.has(it.key) || st.autoSkip.includes(it.key)) continue
-          addEntry({ date: it.date, type: 'payment', cardId: it.cardId, amount: it.amount, planned: it.amount, note: '', auto: true, planKey: it.key })
+          addEntry({ date: it.date, type: 'payment', cardId: it.cardId, amount: it.amount, planned: it.amount, auto: true, planKey: it.key })
         }
       }
 
@@ -39,7 +39,7 @@ export function useAutopilot() {
             const int = m.cards[c.id]?.interest ?? 0
             const key = `${month}:int:${c.id}`
             if (int > 0 && !logged.has(key) && !st.autoSkip.includes(key)) {
-              addEntry({ date: end, type: 'interest', cardId: c.id, amount: int, note: '', auto: true, planKey: key })
+              addEntry({ date: end, type: 'interest', cardId: c.id, amount: int, auto: true, planKey: key })
             }
           }
         }

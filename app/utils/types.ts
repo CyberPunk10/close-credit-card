@@ -29,12 +29,11 @@ export interface Settings {
   strategy: Strategy
   /** Сколько оставлять себе каждый месяц сверх трат */
   reserve: number
-  exampleBudget: boolean
   /** Беспроцентный период держу перекладыванием между картами — проценты по таким картам не начисляем */
   keepGrace: boolean
   /** С какой даты появляются деньги на погашение (YYYY-MM-DD); пусто — ближайший день дохода */
   startDate: string
-  /** Автозаполнение: прошедшие по плану действия сами записываются в журнал */
+  /** Автозаполнение: прошедшие по плану платежи сами записываются как выполненные */
   autopilot: boolean
   /** До какой даты (не включая) автозаполнение уже прошло, YYYY-MM-DD */
   autoThrough: string
@@ -45,18 +44,18 @@ export interface Settings {
 
 export type Step = 'cards' | 'budget' | 'plan'
 
-export type EntryType = 'payment' | 'purchase' | 'transfer' | 'cashout' | 'interest' | 'fee'
+/**
+ * Запись в истории карты:
+ * payment — платёж (долг меньше), interest — проценты, charge — прочее начисление (долг больше)
+ */
+export type EntryType = 'payment' | 'interest' | 'charge'
 
 export interface JournalEntry {
   id: string
   date: string
   type: EntryType
   cardId: string
-  /** Для перевода и снятия: какую карту погасили */
-  toCardId?: string
   amount: number
-  fee?: number
-  note: string
   /** Сколько было запланировано — чтобы показать «больше / меньше плана» */
   planned?: number
   /** Запись сделало автозаполнение */
@@ -77,7 +76,7 @@ export interface CheatStep {
 }
 
 export interface AppState {
-  /** Версия формата данных — см. SCHEMA_VERSION в useAppState */
+  /** Версия формата данных — см. SCHEMA_VERSION в utils/migrations */
   version: number
   cards: Card[]
   incomes: Flow[]

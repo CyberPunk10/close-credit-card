@@ -2,11 +2,17 @@
 // График по календарным годам: январь — декабрь выбранного года.
 // Прошлые месяцы — фактический долг на конец месяца (восстановлен по записанным платежам),
 // дальше — план до нуля и накопления до конца года погашения. Месяцы без данных — серые.
-import type { Baseline, Card } from '~/utils/types'
+import type { Baseline, Card, JournalEntry } from '~/utils/types'
 import type { PlanResult } from '~/utils/planner'
 
-const props = defineProps<{ plan: PlanResult, cards: Card[], baseline: Baseline | null, monthly: number }>()
-const { state } = useAppState()
+const props = defineProps<{
+  plan: PlanResult
+  cards: Card[]
+  journal: JournalEntry[]
+  baseline: Baseline | null
+  /** Накопления после погашения до конца года */
+  savings: { month: string, total: number }[]
+}>()
 
 const H = 220
 const PAD_B = 28
@@ -23,7 +29,7 @@ interface Col {
 
 /* ---------- Прошлые месяцы: долг на конец месяца по журналу платежей ---------- */
 const past = computed(() => {
-  const journal = state.value.journal
+  const journal = props.journal
   if (!journal.length) return new Map<string, Record<string, number>>()
   const first = journal.reduce((m, j) => (j.date.slice(0, 7) < m ? j.date.slice(0, 7) : m), props.plan.start)
   // Долг на начало текущего месяца — его уже посчитал план; если карты уже закрыты, плана нет — берём текущий долг
@@ -35,14 +41,7 @@ const past = computed(() => {
     out.set(m, { ...start })
     const prev: Record<string, number> = { ...start }
     for (const j of journal) {
-      if (!j.date.startsWith(m)) continue
-      const fee = j.fee || 0
-      if (j.type === 'payment') prev[j.cardId] = (prev[j.cardId] || 0) + j.amount
-      else if (j.type === 'purchase' || j.type === 'interest' || j.type === 'fee') prev[j.cardId] = (prev[j.cardId] || 0) - j.amount
-      else {
-        prev[j.cardId] = (prev[j.cardId] || 0) - j.amount - fee
-        if (j.toCardId) prev[j.toCardId] = (prev[j.toCardId] || 0) + j.amount
-      }
+      if (j.date.startsWith(m)) prev[j.cardId] = (prev[j.cardId] || 0) - debtDelta(j)
     }
     for (const k in prev) prev[k] = Math.max(0, prev[k]!)
     start = prev
@@ -62,14 +61,7 @@ const byMonth = computed(() => {
       ? { month: m.month, total: m.totalEnd, kind: 'debt', parts: props.cards.map(c => ({ card: c, value: m.cards[c.id]?.end ?? 0 })).filter(p => p.value > 0) }
       : { month: m.month, total: m.leftover, kind: 'save', parts: [] })
   }
-  const last = props.plan.months.at(-1)
-  if (props.plan.payoffMonth && last) {
-    // Накопления — до конца года, в котором долг закрыт
-    for (let k = 1; k <= saveMonthsAfter(props.plan.payoffMonth); k++) {
-      const month = addMonths(last.month, k)
-      map.set(month, { month, total: last.leftover + props.monthly * k, kind: 'save', parts: [] })
-    }
-  }
+  for (const s of props.savings) map.set(s.month, { month: s.month, total: s.total, kind: 'save', parts: [] })
   return map
 })
 
@@ -87,12 +79,12 @@ watch(years, (ys) => {
 }, { immediate: true })
 
 const cols = computed<Col[]>(() => Array.from({ length: 12 }, (_, i) => {
-  const month = `${year.value}-${String(i + 1).padStart(2, '0')}`
+  const month = `${year.value}-${pad(i + 1)}`
   return byMonth.value.get(month) ?? { month, total: 0, kind: 'empty', parts: [] }
 }))
 
 /* ---------- Размеры: 12 столбиков на всю ширину ---------- */
-const box = ref<HTMLElement>()
+const box = useTemplateRef('box')
 const width = ref(720)
 let ro: ResizeObserver | undefined
 onMounted(() => {

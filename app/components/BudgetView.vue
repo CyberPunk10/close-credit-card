@@ -1,11 +1,11 @@
 <script setup lang="ts">
 const { state } = useAppState()
 
-const sum = (xs: { amount: number }[]) => xs.reduce((s, x) => s + (Number(x.amount) || 0), 0)
-const income = computed(() => sum(state.value.incomes))
-const expenses = computed(() => sum(state.value.expenses))
-const reserve = computed(() => Math.max(0, Number(state.value.settings.reserve) || 0))
-const free = computed(() => income.value - expenses.value - reserve.value)
+const budget = computed(() => budgetOf(state.value))
+const income = computed(() => budget.value.income)
+const expenses = computed(() => budget.value.expenses)
+const reserve = computed(() => budget.value.reserve)
+const free = computed(() => budget.value.free)
 // Резерв: в покое — с пробелами между разрядами, как остальные суммы; при вводе — просто цифры
 const reserveFocused = ref(false)
 const reserveText = computed(() => reserveFocused.value ? String(reserve.value || '') : num(reserve.value))
@@ -20,7 +20,7 @@ function setReserve(v: string) {
 }
 
 // Первые деньги на погашение: по умолчанию ближайший день дохода, можно указать свою дату
-const autoFirstMoney = computed(() => firstMoneyDate({ ...state.value, settings: { ...state.value.settings, startDate: '' } }).date)
+const autoFirstMoney = computed(() => autoFirstMoneyDate(state.value.incomes))
 const hasIncome = computed(() => state.value.incomes.some(x => Number(x.amount) > 0))
 // Поле всегда показывает действующую дату; если выбрали ту же, что по дню дохода, — снова считаем автоматически
 function setFirstMoney(v: string) {
@@ -32,16 +32,10 @@ const shortHint = computed(() => {
   if (free.value <= 0) return `Траты и резерв больше дохода на ${rub(-free.value)}`
   return ''
 })
-
-watch(() => [state.value.incomes, state.value.expenses], () => {
-  state.value.settings.exampleBudget = false
-}, { deep: true })
 </script>
 
 <template>
   <section class="budget">
-    <p v-if="state.settings.exampleBudget" class="note">Здесь примерные доходы и траты. Замените их своими — план пересчитается сразу.</p>
-
     <!-- Доход − траты − резерв = сколько уходит на карты -->
     <div class="balance panel">
       <div class="cell">
@@ -90,8 +84,8 @@ watch(() => [state.value.incomes, state.value.expenses], () => {
     </div>
 
     <div class="lists">
-      <FlowList title="Доходы" :items="state.incomes" add-label="Добавить доход" placeholder="Например, зарплата" empty="Добавьте всё, что приходит каждый месяц: зарплату, аванс, подработку." />
-      <FlowList title="Регулярные траты" :items="state.expenses" add-label="Добавить трату" placeholder="Например, аренда" empty="Добавьте обязательные траты: жильё, продукты, транспорт, связь, подписки." />
+      <FlowList v-model:items="state.incomes" title="Доходы" add-label="Добавить доход" placeholder="Например, зарплата" empty="Добавьте всё, что приходит каждый месяц: зарплату, аванс, подработку." />
+      <FlowList v-model:items="state.expenses" title="Регулярные траты" add-label="Добавить трату" placeholder="Например, аренда" empty="Добавьте обязательные траты: жильё, продукты, транспорт, связь, подписки." />
     </div>
   </section>
 </template>
