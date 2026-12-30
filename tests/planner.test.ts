@@ -132,19 +132,19 @@ describe('сравнение «если отдавать больше»', () => 
 })
 
 describe('накопления после погашения', () => {
-  it('та же сумма каждый месяц до конца года погашения, в день дохода', () => {
+  it('та же сумма каждый месяц до конца года погашения — в каждый день дохода своя часть', () => {
     // 100 000 при 50 000 в месяц без процентов — закрыто в феврале, остаётся 10 месяцев
     const plan = buildPlan(state([card('a', 100_000, 0)], 50_000), TODAY)
-    const { monthly, months } = savingsAfterPayoff(plan, 10)
+    const { monthly, months } = savingsAfterPayoff(plan, [{ day: 6, amount: 30_000 }, { day: 20, amount: 20_000 }])
     expect(monthly).toBe(50_000)
     expect(months).toHaveLength(10)
-    expect(months[0]).toEqual({ month: '2027-03', date: '2027-03-10', put: 50_000, total: 50_000 })
+    expect(months[0]).toEqual({ month: '2027-03', deposits: [{ date: '2027-03-06', amount: 30_000 }, { date: '2027-03-20', amount: 20_000 }], total: 50_000 })
     expect(months.at(-1)!.total).toBe(500_000)
   })
 
   it('день дохода не выходит за конец месяца', () => {
     const plan = buildPlan(state([card('a', 100_000, 0)], 100_000), TODAY)
-    expect(savingsAfterPayoff(plan, 31).months[0]!.date).toBe('2027-02-28')
+    expect(savingsAfterPayoff(plan, [{ day: 31, amount: 100_000 }]).months[0]!.deposits[0]!.date).toBe('2027-02-28')
   })
 })
 

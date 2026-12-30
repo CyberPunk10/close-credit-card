@@ -43,7 +43,7 @@ function markDone(it: ScheduledItem) {
   addEntry({ date: today, type: 'payment', cardId: it.cardId, amount: it.amount, planned: it.amount, planKey: it.key })
 }
 
-const savings = computed(() => savingsAfterPayoff(props.plan, firstIncomeDay(state.value.incomes) ?? 1).months)
+const savings = computed(() => savingsAfterPayoff(props.plan, incomeTranches(state.value)).months)
 </script>
 
 <template>
@@ -69,12 +69,18 @@ const savings = computed(() => savingsAfterPayoff(props.plan, firstIncomeDay(sta
     <li v-for="(m, i) in plan.months" :key="m.month" class="month" :class="{ current: i === 0 }">
       <details :open="i < 3">
         <summary>
-          <h2>{{ monthTitle(m.month) }}</h2>
+          <h2>{{ monthTitle(m.month) }}<template v-if="m.totalEnd <= 0"> 🎉</template></h2>
           <span v-if="i === 0" class="tag">Этот месяц</span>
+          <!-- Месяц погашения: долга больше нет, остаток денег — первые накопления -->
+          <span v-if="m.totalEnd <= 0" class="tag paid-tag">Долг выплачен</span>
           <span v-if="state.monthNotes[m.month]" class="has-note small muted" :title="state.monthNotes[m.month]">есть заметка</span>
-          <span class="end">
+          <span v-if="m.totalEnd > 0" class="end">
             <span class="muted small" title="Сколько должно остаться по всем картам в последний день месяца — сверьте с приложением банка">долг на конец</span>
-            <strong :class="m.totalEnd > 0 ? 'debt' : 'ok'">{{ m.totalEnd > 0 ? rub(m.totalEnd) : 'ноль' }}</strong>
+            <strong class="debt">{{ rub(m.totalEnd) }}</strong>
+          </span>
+          <span v-else-if="m.leftover > 0" class="end">
+            <span class="muted small">накоплено</span>
+            <strong class="ok">{{ rub(m.leftover) }}</strong>
           </span>
         </summary>
 
@@ -161,8 +167,8 @@ const savings = computed(() => savingsAfterPayoff(props.plan, firstIncomeDay(sta
           </span>
         </summary>
         <ol class="days">
-          <PlanDayRow :date="sm.date">
-            Отложить <strong>{{ rub(sm.put) }}</strong> в накопления
+          <PlanDayRow v-for="d in sm.deposits" :key="d.date" :date="d.date">
+            Отложить <strong>{{ rub(d.amount) }}</strong> в накопления
             <span class="muted small">вклад, накопительный счёт или подушка</span>
           </PlanDayRow>
         </ol>
@@ -201,6 +207,7 @@ summary h2 { font-size: 20px; }
 .has-note { border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; }
 .end { margin-left: auto; display: inline-flex; gap: 8px; align-items: baseline; }
 .end strong { font-family: var(--display); font-weight: 500; font-size: 17px; }
+.paid-tag { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); font-weight: 600; }
 .vs { border-radius: 999px; padding: 1px 9px; font-weight: 500; white-space: nowrap; }
 .vs.less { background: var(--debt-bg); color: var(--debt); }
 .vs.more { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }

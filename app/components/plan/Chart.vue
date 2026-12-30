@@ -5,7 +5,7 @@ import type { PlanResult } from '~/utils/planner'
 const props = defineProps<{ plan: PlanResult }>()
 const { state } = useAppState()
 const baseline = computed(() => state.value.baseline)
-const savings = computed(() => savingsAfterPayoff(props.plan, firstIncomeDay(state.value.incomes) ?? 1).months)
+const savings = computed(() => savingsAfterPayoff(props.plan, incomeTranches(state.value)).months)
 
 /** На сколько месяцев позже (+) или раньше (−) зафиксированного закроются карты */
 const lag = computed(() => {

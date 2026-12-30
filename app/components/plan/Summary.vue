@@ -9,7 +9,7 @@ const { state } = useAppState()
 const BOOST = 10_000
 
 const monthsLeft = computed(() => props.plan.payoffMonth ? monthsBetween(props.plan.start, props.plan.payoffMonth) + 1 : null)
-const savings = computed(() => savingsAfterPayoff(props.plan, firstIncomeDay(state.value.incomes) ?? 1))
+const savings = computed(() => savingsAfterPayoff(props.plan, incomeTranches(state.value)))
 const savedByYearEnd = computed(() => savings.value.months.at(-1)?.total ?? 0)
 
 const faster = computed(() => {

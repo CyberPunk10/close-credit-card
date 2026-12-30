@@ -329,14 +329,17 @@ export function buildPlan(state: AppState, today = new Date(), options: PlanOpti
 }
 
 /** Накопления после погашения: та же сумма каждый месяц до конца года погашения, без процентов по вкладу */
-export function savingsAfterPayoff(plan: PlanResult, payDay: number) {
+export function savingsAfterPayoff(plan: PlanResult, tranches: { day: number, amount: number }[]) {
   const last = plan.months.at(-1)
-  const monthly = Math.max(0, last?.free ?? 0)
+  const parts = tranches.filter(t => t.amount > 0)
+  const monthly = parts.reduce((s, t) => s + t.amount, 0)
   if (!plan.payoffMonth || !last || monthly <= 0) return { monthly, months: [] }
+  // Откладываем в те же дни, когда приходят доходы, — каждый день свою часть
   const months = Array.from({ length: saveMonthsAfter(plan.payoffMonth) }, (_, i) => {
     const month = addMonths(last.month, i + 1)
-    const day = Math.min(payDay, Number(monthEnd(month).slice(8)))
-    return { month, date: `${month}-${pad(day)}`, put: monthly, total: last.leftover + monthly * (i + 1) }
+    const lastDay = Number(monthEnd(month).slice(8))
+    const deposits = parts.map(t => ({ date: `${month}-${pad(Math.min(t.day, lastDay))}`, amount: t.amount }))
+    return { month, deposits, total: last.leftover + monthly * (i + 1) }
   })
   return { monthly, months }
 }
