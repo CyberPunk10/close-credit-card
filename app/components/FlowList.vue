@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// Список доходов или трат: название, сумма в месяц, число месяца. Строки переставляются за ручку
+// Список доходов или трат: название, сумма в месяц, число месяца. Строки переставляются за ручку.
+// На телефоне строка показывается готовой записью; поля — по «Изменить» в меню строки
 import type { Flow } from '~/utils/types'
 
 defineProps<{ title: string, addLabel: string, placeholder: string, empty: string }>()
@@ -9,12 +10,29 @@ const total = computed(() => sumAmounts(items.value))
 const list = useTemplateRef('list')
 const { dragId, onPointerDown, dragStyle } = useListDrag(() => items.value, list, { itemSelector: '.row.item' })
 
+/** Телефон: строки — записями, правка — по одной */
+const compact = useMediaQuery('(max-width: 520px)')
+const editingId = ref<string | null>(null)
+const menuFor = ref<string | null>(null)
+const showFields = (id: string) => !compact.value || editingId.value === id
+useDismiss(target => !!(target as Element).closest?.('.more-wrap'), () => { menuFor.value = null }, computed(() => menuFor.value !== null))
+
+function focusName(id: string) {
+  nextTick(() => list.value?.querySelector<HTMLInputElement>(`[data-id="${id}"] .name`)?.focus())
+}
 function add() {
-  items.value.push({ id: uid(), name: '', amount: 0, day: 1 })
-  // Сразу ставим курсор в название новой строки
-  nextTick(() => list.value?.querySelector<HTMLInputElement>('.row:last-child .name')?.focus())
+  const it = { id: uid(), name: '', amount: 0, day: 1 }
+  items.value.push(it)
+  editingId.value = it.id
+  focusName(it.id)
+}
+function edit(id: string) {
+  menuFor.value = null
+  editingId.value = id
+  focusName(id)
 }
 function remove(id: string) {
+  menuFor.value = null
   items.value = items.value.filter(x => x.id !== id)
 }
 </script>
@@ -32,8 +50,8 @@ function remove(id: string) {
         <span /><span>Название</span><span>В месяц</span><span>Число</span><span />
       </div>
       <div
-        v-for="(it, i) in items" :key="it.id"
-        class="row item" :class="{ dragging: dragId === it.id }"
+        v-for="(it, i) in items" :key="it.id" :data-id="it.id"
+        class="row item" :class="{ dragging: dragId === it.id, record: !showFields(it.id), editing: compact && editingId === it.id }"
         :style="dragStyle(it.id)"
       >
         <button
@@ -42,23 +60,45 @@ function remove(id: string) {
         >
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="1.4" /><circle cx="15" cy="6" r="1.4" /><circle cx="9" cy="12" r="1.4" /><circle cx="15" cy="12" r="1.4" /><circle cx="9" cy="18" r="1.4" /><circle cx="15" cy="18" r="1.4" /></svg>
         </button>
-        <!-- Подписи полей видны на телефоне, где у строк нет общей шапки -->
-        <label class="cell name-cell">
-          <span class="cap small muted">Название</span>
-          <input v-model="it.name" class="input name" :placeholder="placeholder" aria-label="Название">
-        </label>
-        <label class="cell">
-          <span class="cap small muted">В месяц</span>
-          <span class="ctl">
-            <input v-model.number="it.amount" class="input num" type="number" min="0" step="500" aria-label="Сумма в месяц">
-            <i>₽</i>
-          </span>
-        </label>
-        <label class="cell">
-          <span class="cap small muted">Число</span>
-          <input v-model.number="it.day" class="input day" type="number" min="1" max="31" aria-label="Число месяца" title="Число месяца">
-        </label>
-        <button class="remove" type="button" :aria-label="`Удалить ${it.name || 'строку'}`" title="Удалить" @click="remove(it.id)">✕</button>
+
+        <!-- Телефон: готовая запись -->
+        <template v-if="!showFields(it.id)">
+          <div class="info">
+            <span class="info-name">{{ it.name || 'Без названия' }}</span>
+            <span class="muted small">{{ it.day }}-го числа</span>
+          </div>
+          <strong class="info-amount">{{ rub(it.amount) }}</strong>
+          <div class="more-wrap">
+            <button class="more" type="button" :aria-label="`Действия: ${it.name || 'строка'}`" :aria-expanded="menuFor === it.id" @click="menuFor = menuFor === it.id ? null : it.id">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></svg>
+            </button>
+            <div v-if="menuFor === it.id" class="menu" role="menu">
+              <button class="item-btn" role="menuitem" @click="edit(it.id)">Изменить</button>
+              <button class="item-btn danger" role="menuitem" @click="remove(it.id)">Удалить</button>
+            </div>
+          </div>
+        </template>
+
+        <!-- Поля: всегда на компьютере, на телефоне — при правке. Подписи видны на телефоне -->
+        <template v-else>
+          <label class="cell name-cell">
+            <span class="cap small muted">Название</span>
+            <input v-model="it.name" class="input name" :placeholder="placeholder" aria-label="Название">
+          </label>
+          <label class="cell">
+            <span class="cap small muted">В месяц</span>
+            <span class="ctl">
+              <input v-model.number="it.amount" class="input num" type="number" min="0" step="500" aria-label="Сумма в месяц">
+              <i>₽</i>
+            </span>
+          </label>
+          <label class="cell">
+            <span class="cap small muted">Число</span>
+            <input v-model.number="it.day" class="input day" type="number" min="1" max="31" aria-label="Число месяца" title="Число месяца">
+          </label>
+          <button v-if="compact" class="btn done" @click="editingId = null">Готово</button>
+          <button v-else class="remove" type="button" :aria-label="`Удалить ${it.name || 'строку'}`" title="Удалить" @click="remove(it.id)">✕</button>
+        </template>
       </div>
     </div>
 
@@ -115,20 +155,45 @@ function remove(id: string) {
 .remove:hover { color: var(--debt); background: var(--soft); }
 
 @media (max-width: 520px) {
-  /* Узкий экран: каждая строка — отдельная плашка с подписями полей.
-     Ручка слева на всю высоту, сверху название и удаление, снизу сумма и число */
+  /* Телефон: каждая строка — отдельная плашка. Запись: ручка, название и число, сумма, меню.
+     При правке — поля с подписями и кнопка «Готово» */
   .labels { display: none; }
   .cap { display: block; }
   .row.item {
-    grid-template-columns: 18px minmax(0, 1fr) 72px 28px;
-    row-gap: 10px;
-    padding: 10px 8px 12px 6px;
+    padding: 10px 6px 10px 6px;
     border: 1px solid var(--line);
     border-radius: 10px;
-    background: var(--bg);
+    background: var(--paper);
   }
-  .row .handle { grid-row: 1 / span 2; align-self: center; color: var(--muted); }
-  .name-cell { grid-column: 2 / 4; }
-  .remove { grid-column: 4; grid-row: 1; align-self: end; margin-bottom: 3px; }
+  .row.record { grid-template-columns: 18px minmax(0, 1fr) auto 32px; gap: 10px; }
+  .row.editing { grid-template-columns: 18px minmax(0, 1fr) 72px; row-gap: 10px; padding-right: 12px; }
+  .row.editing .handle { grid-row: 1 / span 2; align-self: center; }
+  .handle { color: var(--muted); }
+  .name-cell { grid-column: 2 / -1; }
+  .done { grid-column: 2 / -1; justify-self: start; padding: 7px 18px; }
+
+  .info { display: grid; gap: 1px; min-width: 0; }
+  .info-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .info-amount { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .more-wrap { position: relative; }
+  .more { width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
+  .more:hover, .more[aria-expanded='true'] { background: var(--soft); color: var(--ink); }
+  .more svg { width: 18px; height: 18px; fill: currentColor; }
+  .menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 4px);
+    z-index: 5;
+    min-width: 150px;
+    display: grid;
+    padding: 6px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    box-shadow: 0 10px 24px rgb(0 0 0 / 0.12);
+  }
+  .item-btn { text-align: left; padding: 8px 10px; border: 0; border-radius: 6px; background: none; font: inherit; font-size: 15px; color: var(--ink); cursor: pointer; }
+  .item-btn:hover { background: var(--soft); }
+  .item-btn.danger { color: var(--debt); }
 }
 </style>
