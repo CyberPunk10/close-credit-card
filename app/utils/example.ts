@@ -1,5 +1,5 @@
 import type { AppState, Flow, JournalEntry, Step } from './types'
-import { addMonths, isoDate, nextDayOfMonth, uid, ym } from './format'
+import { addMonths, isoDate, nextDayOfMonth, pad, uid, ym } from './format'
 import { emptyCard, emptyState } from './state'
 
 /** Придуманные карты и доходы для режима «Пример». step — на каком шаге открыть */
@@ -43,22 +43,26 @@ export function exampleState(step: Step = 'plan'): AppState {
 }
 
 /**
- * История для примера: план как будто составлен три месяца назад.
- * В одном месяце внесено по плану, в другом меньше, в третьем больше — чтобы было видно бейджи.
+ * История для примера: план как будто составлен три месяца назад — 31 500 ₽ в месяц,
+ * 18 000 с зарплаты 6-го и 13 500 с аванса 20-го. В одном месяце внесено по плану,
+ * в другом меньше, в третьем больше — чтобы было видно бейджи
  */
 function exampleHistory(tbank: string, sovcom: string): JournalEntry[] {
   const now = ym()
-  const rows: [number, string, number, number][] = [
-    // [сколько месяцев назад, карта, запланировано, внесено]
-    [3, tbank, 18_000, 18_000],
-    [3, sovcom, 5_000, 5_000],
-    [2, tbank, 18_000, 14_000],
-    [2, sovcom, 5_000, 5_000],
-    [1, tbank, 18_000, 22_000],
-    [1, sovcom, 5_000, 5_000],
+  const rows: [number, number, string, number, number][] = [
+    // [сколько месяцев назад, число, карта, запланировано, внесено]
+    [3, 6, tbank, 18_000, 18_000],
+    [3, 20, tbank, 8_500, 8_500],
+    [3, 20, sovcom, 5_000, 5_000],
+    [2, 6, tbank, 18_000, 18_000],
+    [2, 20, tbank, 8_500, 4_500],
+    [2, 20, sovcom, 5_000, 5_000],
+    [1, 6, tbank, 18_000, 18_000],
+    [1, 20, tbank, 8_500, 12_500],
+    [1, 20, sovcom, 5_000, 5_000],
   ]
-  return rows.map(([ago, cardId, planned, amount]): JournalEntry => {
+  return rows.map(([ago, day, cardId, planned, amount]): JournalEntry => {
     const month = addMonths(now, -ago)
-    return { id: uid(), date: `${month}-06`, type: 'payment', cardId, amount, planned, auto: amount === planned, planKey: `${month}:pay:${cardId}` }
+    return { id: uid(), date: `${month}-${pad(day)}`, type: 'payment', cardId, amount, planned, auto: amount === planned, planKey: `${month}:pay:${cardId}:${day}` }
   }).reverse()
 }
