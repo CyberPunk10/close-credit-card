@@ -1,5 +1,6 @@
 <script setup lang="ts">
-defineProps<{ hasData: boolean }>()
+/** active — интро сейчас открыто: тогда и запускаем появление фона и плашек */
+defineProps<{ hasData: boolean, active: boolean }>()
 const emit = defineEmits<{ start: [], example: [] }>()
 
 const steps = [
@@ -16,7 +17,7 @@ const notes = ['Платёж внесён вовремя', 'Без перепл�
 </script>
 
 <template>
-  <div class="intro">
+  <div class="intro" :class="{ play: active }">
     <div class="backdrop" aria-hidden="true">
       <div class="bars">
         <span v-for="(h, i) in debt" :key="`d${i}`" class="mcol" :style="{ '--h': `${h}%`, '--i': i }" />
@@ -111,8 +112,9 @@ const notes = ['Платёж внесён вовремя', 'Без перепл�
 svg path { fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Столбики вырастают один за другим, когда интро открывается */
-:global(.drawer.open) .mcol { animation: rise 0.7s cubic-bezier(0.2, 0.7, 0.3, 1) both; animation-delay: calc(0.25s + var(--i) * 0.05s); }
-:global(.drawer.open) .mcol.done { animation-name: pop; }
+/* Текст стоит сразу; столбики вырастают снизу вверх, по очереди слева направо */
+.play .mcol { animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.3, 1) both; animation-delay: calc(0.15s + var(--i) * 0.06s); }
+.play .mcol.done { animation-name: pop; }
 @keyframes rise { from { transform: scaleY(0); } }
 @keyframes pop { from { transform: scale(0); opacity: 0; } }
 
@@ -131,14 +133,22 @@ svg path { fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; s
   color: var(--head-soft);
   font-size: 15px;
   white-space: nowrap;
-  animation: float 7s ease-in-out infinite;
+  opacity: 0;
+  animation: float var(--dur, 7s) ease-in-out var(--sway, 0s) infinite;
 }
 .tick { width: 26px; height: 26px; border-radius: 50%; background: var(--ok); display: grid; place-items: center; }
 .tick svg { width: 16px; height: 16px; }
-.n0 { right: calc(50% + 350px); top: 13%; rotate: -4deg; }
-.n1 { left: calc(50% + 350px); top: 19%; rotate: 3deg; animation-duration: 8.5s; animation-delay: -3s; }
-.n2 { right: calc(50% + 380px); top: 31%; rotate: 2deg; animation-duration: 6.5s; animation-delay: -1.5s; }
-.n3 { left: calc(50% + 330px); top: 36%; rotate: -3deg; animation-duration: 9s; animation-delay: -5s; }
+.n0 { right: calc(50% + 350px); top: 13%; rotate: -4deg; --in: 0.3s; }
+.n1 { left: calc(50% + 350px); top: 19%; rotate: 3deg; --dur: 8.5s; --sway: -3s; --in: 0.55s; }
+.n2 { right: calc(50% + 380px); top: 31%; rotate: 2deg; --dur: 6.5s; --sway: -1.5s; --in: 0.8s; }
+.n3 { left: calc(50% + 330px); top: 36%; rotate: -3deg; --dur: 9s; --sway: -5s; --in: 1.05s; }
+/* Плашки мягко проявляются по очереди и дальше покачиваются */
+.play .notes li {
+  animation:
+    appear 0.9s ease var(--in) forwards,
+    float var(--dur, 7s) ease-in-out var(--sway, 0s) infinite;
+}
+@keyframes appear { to { opacity: 1; } }
 @keyframes float {
   0%, 100% { translate: 0 0; }
   50% { translate: 0 -10px; }
@@ -203,6 +213,6 @@ svg path { fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; s
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .notes li, :global(.drawer.open) .mcol { animation: none; }
+  .notes li, .play .notes li, .play .mcol { animation: none; opacity: 1; }
 }
 </style>

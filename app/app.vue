@@ -159,7 +159,7 @@ function reset() {
       <div class="drawer" :class="{ open: !s.onboarded }" :inert="s.onboarded">
         <div class="drawer-inner">
           <div class="wrap">
-            <IntroView :has-data="hasData" @start="start" @example="startExample" />
+            <IntroView :has-data="hasData" :active="!s.onboarded" @start="start" @example="startExample" />
           </div>
         </div>
       </div>
