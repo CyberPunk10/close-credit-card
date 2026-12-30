@@ -2,7 +2,8 @@
 # Сайт открывается с корня домена, поэтому NUXT_APP_BASE_URL (подпапка для GitHub Pages) здесь не нужен
 [build]
   command = "pnpm test && pnpm generate"
-  publish = ".output/public"
+  # Nuxt сам узнаёт Netlify и кладёт готовый сайт в dist, а не в .output/public
+  publish = "dist"
 
 [build.environment]
   NODE_VERSION = "24"
